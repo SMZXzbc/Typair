@@ -54,8 +54,8 @@ if [[ $mode == plan ]];then
     '1. Verify packaged file hashes; validate both Compose configurations; retain running image identities.' \
     '2. Build candidate image and validate SMS and Caddy configuration before downtime.' \
     '3. Stop Caddy and app; verify no other volume writer; create a protected offline data snapshot.' \
-    '4. Start candidate against the same named volume; verify version, policy and unauthenticated API checks.' \
-    '5. Start a read-only maintenance proxy and run external HTTPS/policy checks.' \
+    '4. Start candidate against the same named volume; verify version and API authentication.' \
+    '5. Start a read-only maintenance proxy and run external HTTPS checks.' \
     '6. Open normal routing and run final public checks.' \
     'Before step 6: failure restores the snapshot and previous app/proxy images.' \
     'After step 6 begins: failure stops public routing; never discard newly accepted user writes automatically.' \
@@ -89,19 +89,10 @@ for(const item of manifest.files){const file=path.resolve(root,item.path);if(!fi
 console.log("Release source hashes verified");' "$expected"
 docker build --tag "$new_image" --file "$release_dir/deploy/Dockerfile" "$release_dir"
 expected_volume=$("${candidate[@]}" config --format json | docker run --rm -i --entrypoint node "$new_image" --input-type=module -e '
-  import { createAliyunSms } from "./server/aliyun-sms.mjs";
   let input = "";
   for await (const chunk of process.stdin) input += chunk;
   const config = JSON.parse(input);
   const app = config.services.app;
-  try {
-    if (!createAliyunSms(app.environment) || (app.environment.IDENTITY_PHONE_PEPPER ?? "").length < 32) {
-      throw new Error("Incomplete SMS configuration");
-    }
-  } catch {
-    console.error("STOP: candidate SMS configuration is missing or invalid; production is still running.");
-    process.exit(1);
-  }
   const volume = app.volumes.find(entry => entry.target === "/app/data");
   if (volume?.type !== "volume") process.exit(1);
   process.stdout.write(config.volumes[volume.source].name);
@@ -127,7 +118,7 @@ cat > "$state_dir/maintenance.Caddyfile" <<'CADDY'
   }
   @read {
     method GET HEAD
-    path /health /api/health /api/legal/status /legal/privacy.html /legal/terms.html /legal/minors.html /legal/third-parties.html /legal/support.html
+    path /health /api/health
   }
   handle @read {
     reverse_proxy app:4317
@@ -198,11 +189,9 @@ import assert from 'node:assert/strict';
 const origin='http://127.0.0.1:4317',headers={'x-forwarded-proto':'https'};
 const get=async path=>fetch(origin+path,{headers,signal:AbortSignal.timeout(5000)});
 const health=await get('/api/health');assert.equal(health.status,200);
-const data=(await health.json()).data;assert.equal(data.version,process.argv[2]);assert.equal(data.capabilities.identityVerification,1);
-const status=await get('/api/legal/status');assert.equal(status.status,200);const policy=(await status.json()).data;assert.equal(policy.enforced,true);
-for(const id of ['privacy','terms','minors','third-parties','support']){const r=await get('/legal/'+id+'.html');assert.equal(r.status,200);assert.ok((await r.text()).includes(policy.policyVersion));}
-for(const path of ['/api/events','/api/account/consent','/api/account/identity','/api/safety/status','/api/safety/reports'])assert.equal((await get(path)).status,401,path);
-console.log('Internal version, policy and authentication checks passed');
+const data=(await health.json()).data;assert.equal(data.version,process.argv[2]);assert.equal(data.capabilities.blocks,1);
+for(const path of ['/api/events','/api/bootstrap','/api/safety/blocks'])assert.equal((await get(path)).status,401,path);
+console.log('Internal version and authentication checks passed');
 JS
 "${maintenance[@]}" up -d --no-build --no-deps caddy
 "${maintenance[@]}" run --rm --no-deps --entrypoint node app scripts/check-release-public.mjs --origin "$("${candidate[@]}" config --format json | docker run --rm -i --entrypoint node "$new_image" -e 'let s="";process.stdin.on("data",b=>s+=b);process.stdin.on("end",()=>process.stdout.write(JSON.parse(s).services.app.environment.PUBLIC_ORIGIN));')" --version "$expected" --maintenance --output "/app/data/backups/public-maintenance-$stamp.json"

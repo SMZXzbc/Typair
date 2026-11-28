@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createApp } from '../server/app.mjs';
-import { LEGAL_VERSION } from '../server/legal.mjs';
 import { browserRuntime } from './browser-runtime.mjs';
 import { chatNavigate } from './chat-navigation-qa.mjs';
 
@@ -17,10 +16,9 @@ async function api(path,token,body){
 async function client(account,width=390,height=844){
   const context=await browser.newContext({viewport:{width,height},isMobile:width<600,hasTouch:width<600,locale:'zh-CN',reducedMotion:'reduce',permissions:['clipboard-read','clipboard-write']});contexts.push(context);
   const page=await context.newPage();page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
-  await page.addInitScript(({token,version})=>{
+  await page.addInitScript(({token})=>{
     sessionStorage.setItem('chat-ing:single:token',token);
-    localStorage.setItem('typair:legal-consent',JSON.stringify({policyVersion:version,termsVersion:version,ageBand:'adult',privacy:true,terms:true,acceptedAt:new Date().toISOString()}));
-  },{token:account.token,version:LEGAL_VERSION});
+  },{token:account.token});
   await page.goto(origin);await page.locator('#brand-splash').waitFor({state:'detached'});await page.locator('#chat-search').waitFor();
   await page.locator('[data-connection-label][data-connected="true"]').waitFor();return page;
 }

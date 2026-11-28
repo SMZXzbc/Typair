@@ -9,7 +9,7 @@ export const MODULES = [
     feature('live-draft', '双人实时输入', '双方在同一实时聊天页、处于前台且共享开启时，文字的输入、修改与删除会同步给彼此。', '消息 / 联系人 → 打开聊天', ['web/app.js', 'server/app.mjs', 'harmony/entry/src/main/ets/model/ChatStore.ets'], { note: '进入历史、后台、断线或离页会暂停共享；未发送文字仅在运行内存暂存。' }),
     feature('real-caret', '真实光标与选字', '同步真实插入位置与选字范围，能看见对方正在修改哪里。', '实时聊天 → 移动光标或选择文字', ['web/marked-writing.js', 'web/writing-core.js', 'harmony/entry/src/main/ets/pages/ChatWritingText.ets']),
     feature('ime', '中文输入法保护', '拼音与候选组词先留在本机，确认后的中文才对外同步。', '实时聊天 → 使用系统输入法', ['web/app.js', 'harmony/entry/src/main/ets/pages/ChatPanel.ets']),
-    feature('private-draft', '自己先写 / 恢复共享', '可主动关闭草稿共享，正式发送后对方才看见这句话；好友与临时房间都支持。', '实时聊天 → 自己先写', ['web/chat-ui.js', 'server/app.mjs', 'docs/PRIVACY-AND-STORE.md']),
+    feature('private-draft', '自己先写 / 恢复共享', '可主动关闭草稿共享，正式发送后对方才看见这句话；好友与临时房间都支持。', '实时聊天 → 自己先写', ['web/chat-ui.js', 'server/app.mjs', 'docs/PUBLIC-DEPLOYMENT.md']),
     feature('highlight', '三色荧光笔', '为选中文字添加淡黄、浅紫或浅绿标记，实时同步并保留到正式消息。', '实时聊天 → 笔尖 → 选择荧光笔', ['web/text-marks.js', 'web/chat-ui.js', 'harmony/entry/src/main/ets/pages/ChatPanel.ets']),
     feature('text-decoration', '划线、圈词与主动划掉', '手绘下划线、圈词和删除线表达语气；划掉后可直接在原文后续写。', '选中文字 → 文字画笔', ['web/text-marks.js', 'web/marked-writing.js', 'docs/WRITING-TOOLS.md']),
     feature('mark-undo', '局部清除与画笔撤销', '清除选中区域的记号，或撤销画笔操作；改动正文后重置旧范围的撤销记录。', '文字画笔 → 清除 / 撤销', ['web/chat-ui.js', 'harmony/entry/src/main/ets/model/TextMarks.ets']),
@@ -41,7 +41,7 @@ export const MODULES = [
     feature('sticker-direct', '从预览直接送出贴纸', '在预览中直接送出一张独立贴纸，不连带提交正在写的文字。', '表情预览 → 直接送出', ['web/chat-ui.js', 'harmony/entry/src/main/ets/pages/ChatPanel.ets']),
     feature('paper-stars', '长按空白送出星光', '双方同页时，在对方纸页空白长按约 0.55 秒，淡紫与暖金星星在双方对应落点出现。', '实时聊天 → 长按对方纸页空白', ['web/paper-stars.js', 'server/same-page.mjs', 'harmony/entry/src/main/ets/pages/PaperStars.ets'], { note: '每人每会话间隔至少 4 秒；不生成消息、未读、足迹或离线补播。' }),
     feature('same-page-invite', '邀请来同页坐一会儿', '向好友发出两分钟有效的邀请；接收方主动选择去同页或私下忽略。', '聊天 ··· → 邀请来同页坐一会儿', ['web/same-page.js', 'server/same-page.mjs'], { note: '只支持好友；同一好友间隔至少 60 秒，10 分钟内最多发 5 次。' }),
-    feature('interaction-preferences', '邀请、星光与触感开关', '可关闭邀请自动提醒、收发星光、星光触感及表情触感，仍可主动查看邀请。', '设置 → 同页与星光 / 聊天 → 字迹与阅读', ['web/same-page.js', 'web/chat-ui.js', 'harmony/entry/src/main/ets/pages/SamePagePanel.ets']),
+    feature('interaction-preferences', '邀请、星光与触感开关', '可关闭邀请自动提醒、收发星光、星光触感及表情触感，仍可主动查看邀请。', '好友聊天 → 互动设置 / 字迹与阅读', ['web/same-page.js', 'web/chat-ui.js', 'harmony/entry/src/main/ets/pages/SamePagePanel.ets']),
     feature('sentence-challenge', '双人扩写 50 关', '双方轮流补 1～2 个汉字，达到 30 字即可通关。已通关的关卡可以邀请重玩，每次完成的作品都会保存。扩写页可以收发普通聊天消息。', '实时聊天 → 一起扩写 / 关卡 / 通关记录', ['web/sentence-challenge.js', 'server/sentence-challenge.mjs', 'harmony/entry/src/main/ets/pages/SentenceChallengePanel.ets'], {note:'好友会话保留共同进度和作品，临时房间结束后清理。'})
   ] },
   { id: 'media', number: '04', title: '图片、语音与位置', subtitle: '文字以外，也能分享', icon: 'image', color: 'green', demo: 'media', features: [
@@ -54,7 +54,7 @@ export const MODULES = [
     feature('media-access', '媒体鉴权与图片处理', '图片校验后重编码并移除附加元数据；附件读取检查成员与可见记录边界。', '上传 / 读取附件时自动执行', ['server/images.mjs', 'server/chat-features.mjs', 'web/private-media-cache.js'], { note: '支持 PNG、JPEG、WebP，单张上传上限 8 MiB；未绑定消息的聊天附件满 24 小时清理。' })
   ] },
   { id: 'friends', number: '05', title: '好友与联系人', subtitle: '从认识，到开始对话', icon: 'users', color: 'blue', demo: 'friends', features: [
-    feature('find-friend', '搜索用户与添加好友', '通过昵称或 Typair ID 找人，再发送好友申请。', '消息 / 联系人右上角 ＋ → 添加好友', ['web/app.js', 'server/app.mjs']),
+    feature('find-friend', '搜索用户与添加好友', '输入完整的 Typair ID，点击搜索后仅显示匹配的账号。', '消息 / 联系人右上角 ＋ → 添加好友', ['web/app.js', 'server/app.mjs']),
     feature('friend-requests', '收到与发出的好友申请', '查看申请、接受或拒绝，底部联系人图标显示收到的待处理申请数。', '联系人 → 搜索框下方的好友申请', ['web/app.js', 'harmony/entry/src/main/ets/pages/Index.ets']),
     feature('copy-id', '复制自己的 Typair ID', '在添加好友入口和本人资料中查看真实 ID，方便朋友查找。', '添加好友 → 复制我的 ID', ['web/app.js', 'harmony/entry/src/main/ets/pages/AccountSecurity.ets']),
     feature('contact-groups', '字母分组与快速索引', '联系人按 A–Z / # 分组，好友较多且未搜索时显示侧边索引。', '底部导航 → 联系人', ['web/app.js', 'harmony/entry/src/main/ets/pages/HomeLists.ets'], { note: '超过 12 位好友、存在多个分组且未搜索时显示索引。' }),
@@ -92,13 +92,8 @@ export const MODULES = [
     feature('calendar-boundary', '可见历史边界同步', '文字、图片、语音、贴纸等正式记录按条计数；已删除可见记录及临时房间不进入足迹统计。', '消息发送 / 删除记录后刷新主页', ['server/chat-calendar.mjs', 'server/conversation-state.mjs'])
   ] },
   { id: 'account', number: '09', title: '账号与安全', subtitle: '认得你，也保护你的账号', icon: 'shield', color: 'blue', demo: 'settings', features: [
-    feature('identity-verification', '正式服务手机号核验', '正式服务先验证本人手机号，未开通通道或未核验时暂不能通信，仍可管理、申诉或注销。', '登录后核验页 / 设置 → 安全中心 → 身份核验', ['server/identity-verification.mjs', 'server/aliyun-sms.mjs', 'harmony/entry/src/main/ets/model/IdentityStore.ets'], { status: 'conditional', note: '依赖实际开通短信签名及模板；验证码不验证真实年龄或监护人身份。' }),
-    feature('report-user', '举报与主动授权证据', '举报用户并填写说明；可主动授权一条本人有权查看的正式消息文字片段，房间只接受主动描述。', '好友主页 / 历史消息长按 / 房间与隐私 → 举报', ['server/safety.mjs', 'web/safety-ui.js', 'harmony/entry/src/main/ets/pages/SafetyPanel.ets']),
-    feature('block-user', '双向通信拉黑', '拉黑后服务端阻断双方新消息、草稿、申请、互动、房间和待发推送，保留可见正式历史。', '用户主页 / 安全中心 → 拉黑名单', ['server/safety.mjs', 'server/app.mjs', 'server/offline-push.mjs']),
-    feature('report-feedback', '举报进度与处理反馈', '查看本人举报的受理、核查与处理状态，以及运营者给出的结果。', '设置 → 安全中心 → 我的举报与反馈', ['server/safety.mjs', 'web/safety-ui.js']),
-    feature('safety-appeals', '账号限制与申诉', '受限账号可登录查看原因、提出申诉、查看反馈、管理或注销账号，不能继续通信。', '设置 → 安全中心 → 申诉与处理反馈', ['server/safety.mjs', 'harmony/entry/src/main/ets/model/SafetyStore.ets']),
-    feature('filing-display', '备案原文与官方查询', '关于页展示完整APP备案号京ICP备12345678号-1A并可打开工信部查询。', '设置 → 关于 Typair', ['web/release-config.json', 'harmony/entry/src/main/ets/model/ReleaseConfig.ets']),
-    feature('safety-operations', '受控运营处理与审计', '明确指定数据目录及操作者，通过本地工具查看、处理工单、限制或恢复账号；保留必要审计并到期清理。', '运营工具 → scripts/safety-admin.mjs', ['scripts/safety-admin.mjs', 'docs/SAFETY-OPERATIONS.md'], { platform: 'server' }),
+    feature('block-user', '双向通信拉黑', '拉黑后服务端阻断双方新消息、草稿、申请、互动、房间和待发推送，保留可见正式历史。', '用户主页 / 设置 → 账号与安全 → 拉黑名单', ['server/blocks.mjs', 'server/app.mjs', 'server/offline-push.mjs']),
+    feature('filing-display', '备案原文与官方查询', '配置备案号后，关于页会展示备案原文及查询入口。', '设置 → 关于 Typair', ['web/release-config.json', 'harmony/entry/src/main/ets/model/ReleaseConfig.ets'], { status: 'conditional' }),
     feature('auth', '账号注册与密码登录', '使用 Typair ID、昵称、密码注册，登录保留校验、密码显隐和失败重试。', '启动页 → 登录 / 注册', ['web/app.js', 'server/app.mjs', 'harmony/entry/src/main/ets/pages/TypairAuth.ets']),
     feature('startup', '同页纸笺启动体验', '引号与品牌字标过渡到真实页面，登录等待反馈由真实请求驱动，遵循减少动态效果。', '冷启动 / 完整加载', ['web/splash.js', 'harmony/entry/src/main/ets/pages/TypairSplash.ets']),
     feature('secure-restore', '系统安全凭据与登录恢复', '原生使用 Asset Store 保存凭据，冷启动先核验账号；断网保留凭据并重连，过期则退出。', '鸿蒙客户端 → 冷启动 / 重连', ['harmony/entry/src/main/ets/network/AssetSessionVault.ets', 'docs/CONTINUITY.md'], { platform: 'native' }),
@@ -117,15 +112,11 @@ export const MODULES = [
     feature('presence-visibility', '在线状态谁可见', '设置登录用户、好友或仅自己可见，与真实同页在场分别判断。', '资料可见范围 / 设置 → 隐私与记录', ['server/profiles.mjs', 'harmony/entry/src/main/ets/pages/SettingsPanel.ets']),
     feature('foreground-notifications', '好友消息系统提醒', '主动开启并授权后，仅提醒正式好友消息；正在阅读对应会话、草稿和房间消息不触发。', '原生设置 → 好友消息提醒', ['harmony/entry/src/main/ets/network/FriendNotifications.ets', 'docs/CONTINUITY.md'], { platform: 'native', note: '通知只显示通用提示，不展示正文或昵称；隐身与勿扰会暂停并关闭提醒偏好。' }),
     feature('offline-push', '华为离线消息推送', '应用后台或关闭时通过 Push Kit 接收通用好友提醒，点击后重新核验账号与会话。', '原生设置 → 开启好友消息提醒', ['server/offline-push.mjs', 'harmony/entry/src/main/ets/network/HuaweiPushDevice.ets', 'docs/OFFLINE-PUSH.md'], { platform: 'native', status: 'conditional', note: '代码已接入，项目记录有调试签名真机送达与冷启动验证；正式服务、推送签名、系统权限与云端配置仍是使用条件。' }),
-    feature('policies', '五份政策与使用帮助', '隐私政策、用户协议、未成年人保护规则、第三方服务清单、联系与使用帮助均可阅读。', '登录页政策入口 / 设置 → 隐私与记录', ['web/legal/policies.json', 'web/legal-ui.js', 'harmony/entry/src/main/ets/pages/LegalPages.ets']),
-    feature('first-consent', '首次使用与政策版本确认', '年龄范围与两项同意默认不选；同意前不恢复账号或连接账号服务，记录本机与账号政策版本。', '首次使用 / 政策版本变化', ['web/legal-ui.js', 'server/legal.mjs', 'harmony/entry/src/main/ets/model/LegalStore.ets']),
-    feature('withdraw-consent', '撤回同意', '在线撤回删除同意记录、撤销全部登录并结束房间；离线先清理本机并说明远端处理边界。', '设置 → 隐私与记录 → 撤回同意', ['server/legal.mjs', 'web/legal-ui.js', 'harmony/entry/src/main/ets/pages/SettingsPanel.ets']),
-    feature('minor-gate', '未成年人年龄声明与阻断', '未成年声明可以阅读规则，但当前不开放注册或聊天，服务端同步拒绝对应声明。', '首次使用 → 选择年龄范围', ['web/legal-ui.js', 'server/legal.mjs', 'docs/PRIVACY-AND-STORE.md'], { note: '年龄声明不等于实名认证；未成年人核验与监护人同意流程尚未接入。' }),
-    feature('connection-settings', '连接状态、地址与检测重连', '原生设置展示真实连接状态，可复制服务地址并检测重连；开发环境可换地址后重新登录。', '原生设置 → 连接设置', ['harmony/entry/src/main/ets/pages/SettingsPanel.ets', 'harmony/entry/src/main/ets/model/SettingsStore.ets'], { platform: 'native' }),
+    feature('connection-settings', '连接状态、地址与检测重连', '断开连接时可查看连接状态、复制服务地址并检测重连。开发环境可换地址后重新登录。', '消息或联系人 → 连接诊断', ['harmony/entry/src/main/ets/pages/SettingsPanel.ets', 'harmony/entry/src/main/ets/model/SettingsStore.ets'], { platform: 'native' }),
     feature('about-version', '关于与真实安装版本', '原生关于页显示应用图标、实际安装版本和 HarmonyOS 原生版说明。', '原生设置 → 关于 Typair', ['harmony/entry/src/main/ets/pages/SettingsPanel.ets'], { platform: 'native' }),
     feature('reduced-motion', '减少动态效果与系统字体', '系统减少动态优先，星光可降为静态反馈；原生界面遵循系统字体，装饰不阻挡输入。', '系统辅助功能 / 应用动效与触感设置', ['web/motion.js', 'web/paper-stars.js', 'harmony/entry/src/main/ets/model/PaperTheme.ets']),
     feature('backup', '一致性备份与保留期限', '服务管理工具提供包含 WAL 的一致备份，新受管快照设置 30 天保留，保留旧备份供单独核查。', '维护工具 → scripts/backup-data.mjs', ['scripts/backup-data.mjs', 'server/backup-retention.mjs'], { platform: 'server', note: '这是服务维护能力，没有面向用户的聊天导出或备份按钮；临时房间不在常规备份中。' }),
-    feature('deployment', '正式 HTTPS 与部署支持', '提供 Docker、Caddy、生产端点检查及 SSE 配置，公网配置默认只开放接口与指定政策页面。', '部署目录 / 正式客户端构建流程', ['server/deployment.mjs', 'deploy/Caddyfile', 'docs/PUBLIC-DEPLOYMENT.md'], { platform: 'server', status: 'conditional', note: '本次仅核对本地实现；未验证当前云端版本、政策链接、备案、发布签名或商店审核状态。' })
+    feature('deployment', '正式 HTTPS 与部署支持', '提供 Docker、Caddy、生产端点检查及 SSE 配置，公网配置默认只开放接口。', '部署目录 / 正式客户端构建流程', ['server/deployment.mjs', 'deploy/Caddyfile', 'docs/PUBLIC-DEPLOYMENT.md'], { platform: 'server', status: 'conditional', note: '本次仅核对本地实现；未验证当前云端版本、备案、发布签名或商店审核状态。' })
   ] }
 ];
 
@@ -134,9 +125,8 @@ export const BOUNDARIES = [
   { title: '回复与消息回应', status: 'removed', label: '当前入口已移除', summary: '0.2.27 起聊天与历史菜单不提供回复、回应。原消息及后台兼容数据保留；贴纸接住、回送仍可使用。', sources: ['docs/PAPER-STARS.md', 'web/chat-ui.js'] },
   { title: '共享表情盒与暗号', status: 'reserved', label: '仅底层兼容保留', summary: '服务端仍存在共享盒、双方同意暗号及旧实时回应接口，但当前网页与原生页面没有相应可操作入口，不列为现版可用功能。', sources: ['server/chat-features.mjs', 'web/chat-ui.js', 'harmony/entry/src/main/ets/pages/ChatPanel.ets'] },
   { title: '旧三种聊天布局', status: 'reserved', label: '仅偏好兼容保留', summary: '偏好接口兼容 duo / context / paper，当前实际聊天使用同页纸笺布局，没有三布局切换入口。', sources: ['server/chat-features.mjs', 'web/chat-ui.js'] },
-  { title: '未成年人正式接入', status: 'pending', label: '尚未开放', summary: '已有年龄声明、规则和注册阻断；实名认证、监护人核验及相关开通流程尚未完成。', sources: ['server/legal.mjs', 'docs/PRIVACY-AND-STORE.md'] },
   { title: '端到端加密', status: 'pending', label: '尚未实现', summary: '当前没有端到端加密。临时保存、退出清理与 HTTPS 均不能等同于服务器无法读取聊天内容。', sources: ['docs/PRIVATE-ROOMS.md', 'docs/PUBLIC-DEPLOYMENT.md'] },
-  { title: '生产部署与商店状态', status: 'conditional', label: '本次未核验线上', summary: '本地具备 HTTPS 部署、正式构建与政策材料；本页不把历史云端记录、自动测试或构建成功当作当前线上和商店验收通过。', sources: ['harmony/BUILD_STATUS.json', 'docs/PRIVACY-AND-STORE.md'] }
+  { title: '生产部署与设备验收', status: 'conditional', label: '本次未核验线上', summary: '可自行构建原生应用和部署 HTTPS 服务。公网可用性与真机体验需在目标环境验证。', sources: ['harmony/BUILD_STATUS.json', 'docs/PUBLIC-DEPLOYMENT.md'] }
 ];
 
 export const FEATURES = MODULES.flatMap(module => module.features.map(item => ({ ...item, moduleId: module.id, moduleTitle: module.title, color: module.color })));

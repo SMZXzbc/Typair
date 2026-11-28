@@ -1,6 +1,6 @@
 import {RoomRequest} from '../model/Models';
 import { Paper } from '../model/PaperTheme';
-import { SafetyPanel, AccountAccessPanel } from './SafetyPanel';
+import { BlockPanel } from './BlockPanel';
 import { chat, ChatStore } from '../model/ChatStore';
 import { KeyboardAvoidMode } from '@kit.ArkUI';
 import { Conversation, User, FriendRequest, Message } from '../model/Models';
@@ -22,8 +22,6 @@ import { swipeDirection, homeSwipeTarget } from '../model/ChatNavigation';
 import { appKeyboard, KeyboardState } from '../model/KeyboardState';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { SamePagePanel } from './SamePagePanel';
-import { LegalStore, legal } from '../model/LegalStore';
-import { LegalReader, ConsentPrompt } from './LegalPages';
 import { ServiceEndpoint } from '../network/ServiceEndpoint';
 
 const PURPLE: string = Paper.purple;
@@ -38,10 +36,6 @@ struct Index {
   @State hub: SocialStore = social;
   @State launch: StartupState = startup;
   @State keyboard: KeyboardState = appKeyboard;
-  @State policy:LegalStore=legal;
-  @State private servicesStarted: boolean = false;
-  @State private consentSaving: boolean = false;
-  private pendingConsent: (() => void) | null = null;
   @State register: boolean = false;
   @State private authHomeOpacity: number = 1;
   @State private authHomeOffset: number = 0;
@@ -53,9 +47,6 @@ struct Index {
   @State field: string = '';
   @State roomAlias: string = '';
   @State server: string = '';
-  @State profileName: string = '';
-  @State profileAvatar: string = '';
-  @State animations: boolean = true;
   @State private profileOffset: number = 0;
   private profileFromLeft: boolean = false;
   private paths: NavPathStack = new NavPathStack();
@@ -150,10 +141,8 @@ struct Index {
     this.launch.error = '';
     // Initialization runs behind the launch presentation, never after it.
     try {this.getUIContext().getFont().registerFont({familyName:'TypairHand',familySrc:$rawfile('fonts/typair-hand.ttf')});this.getUIContext().getFont().registerFont({familyName:'TypairBook',familySrc:$rawfile('fonts/typair-book.ttf')});} catch (_) {}
-    this.policy.initialize(this.vm.context).then(async()=>{
-      this.register = !this.policy.acceptedAt;
-      if (this.policy.accepted) { await this.startServices(true); }
-    }).then(() => {
+    this.vm.initialize(true).then(() => {
+      this.hub.initialize();
       this.launch.ready = true;
       this.launch.initializing = false;
     }).catch((error: Error) => {
@@ -161,47 +150,13 @@ struct Index {
       this.launch.initializing = false;
     });
   }
-  private async startServices(restore: boolean): Promise<void> {
-    if (this.servicesStarted) { return; }
-    this.vm.onPrivacyReady();
-    await this.vm.initialize(restore);
-    this.hub.initialize();
-    this.servicesStarted = true;
-  }
-  private requireConsent(registering: boolean, resume: () => void): void {
-    if (this.modal) { return; }
-    if (this.policy.accepted && this.servicesStarted && !registering) { resume(); return; }
-    this.getUIContext().getFocusController().clearFocus();
-    this.policy.resetSelection();
-    this.pendingConsent = resume;
-    this.modal = 'consent';
-  }
-  private async acceptPolicy(): Promise<void> {
-    if (this.consentSaving || !this.pendingConsent) { return; }
-    this.consentSaving = true;
-    try {
-      if (!await this.policy.accept()) { return; }
-      await this.startServices(false);
-    } catch (error) {
-      this.policy.error = (error as Error).message || '启动暂时遇到问题，请重试';
-      return;
-    } finally { this.consentSaving = false; }
-    const resume = this.pendingConsent;
-    this.closeDialog();
-    resume?.();
-  }
   private closeDialog(): void {
-    if (this.modal === 'consent') {
-      if (this.consentSaving) { return; }
-      this.pendingConsent = null;
-      this.policy.resetSelection();
-    }
     if (this.modal === 'rooms' || this.modal === 'create-room') { this.vm.cancelNavigation(); }
+    if (this.modal === 'friends') { this.vm.clearUserSearch(); }
     this.modal = '';
   }
   onBackPress(): boolean {
-    if(this.vm.safety.panel){if(this.vm.safety.page!=='home'){this.vm.safety.page='home';}else{this.vm.safety.panel=false;}return true;}
-    if(this.policy.document){this.policy.document='';return true;}
+    if (this.vm.blocks.panel) { this.vm.blocks.panel = false; return true; }
     if (this.vm.samePage.panel) { this.vm.samePage.panel=false; return true; }
     if (this.launch.visible) { return true; }
     if (chatMedia.ids.length) { chatMedia.close(); return true; }
@@ -245,7 +200,7 @@ struct Index {
     return message.text || (message.kind === 'sticker' ? '[贴纸]' : message.kind === 'image' ? `[图片${message.media && message.media.length > 1 ? ' ' + message.media.length + '张' : ''}]` : message.kind === 'voice' ? '[语音]' : '');
   }
   private selectTab(tab: string): void {
-    if (!['消息','联系人','设置'].includes(tab) || tab === this.vm.tab) { return; }
+    if (!['消息','联系人'].includes(tab) || tab === this.vm.tab) { return; }
     this.vm.cancelNavigation(); this.hub.cancelView();
     this.vm.tab = tab; this.vm.error = ''; this.vm.notice = '';
   }
@@ -284,13 +239,12 @@ struct Index {
 
   @Builder
   loginPage() {
-    TypairAuth({ vm: this.vm, register: $register, servicesReady: this.servicesStarted && this.policy.accepted,
-      onConsentRequired: (registering: boolean, resume: () => void) => { this.requireConsent(registering, resume); },
+    TypairAuth({ vm: this.vm, register: $register,
       onEntering: () => { this.authHomePending = true; this.authHomeOpacity = 0; this.authHomeOffset = 6; },
-      onConnection: () => { this.requireConsent(false, () => { this.server = this.vm.baseURL; this.modal = 'server'; }); } })
+      onConnection: () => { this.server = this.vm.baseURL; this.modal = 'server'; } })
   }
 
-  private addFriend(): void { this.field = ''; this.vm.searchResults = []; this.modal = 'friends'; }
+  private addFriend(): void { this.field = ''; this.vm.clearUserSearch(); this.modal = 'friends'; }
   private async copyMyID(): Promise<void> {
     const id = this.vm.user?.username;
     if (!id) { return; }
@@ -321,7 +275,7 @@ struct Index {
       if (this.vm.sessionState === 'checking') { LoadingProgress().width(24).height(24).color(PURPLE) }
       else {
         this.paperAction('重新连接', () => { this.vm.restoreSession(); })
-        this.smallButton('更换服务器', () => { this.server = this.vm.baseURL; this.modal = 'server'; })
+        if (!this.vm.productionEndpoint) { this.smallButton('更换服务器', () => { this.server = this.vm.baseURL; this.modal = 'server'; }) }
         Button('使用其他账号').height(44).fontSize(13).fontColor(MUTED).backgroundColor(Color.Transparent).onClick(() => { this.vm.logout(); })
       }
       Blank()
@@ -351,7 +305,7 @@ struct Index {
       }.width(44).height(44).backgroundColor(Color.Transparent)
         .accessibilityText('打开我的个人主页，' + (this.vm.connected ? this.vm.presenceMode() === 'invisible' ? '隐身' : this.vm.presenceMode() === 'dnd' ? '勿扰' : '在线' : '连接中'))
         .onClick(() => { if (this.vm.user) { this.hub.openProfile(this.vm.user.id); } })
-      if (this.vm.tab !== '设置') { Button({ type: ButtonType.Circle }) {
+      Button({ type: ButtonType.Circle }) {
         Image($r('app.media.typair_ui_plus')).width(23).height(23).fillColor(INK)
       }.width(44).height(44).backgroundColor(Color.Transparent).enabled(!this.vm.busy).accessibilityText('更多操作')
         .bindMenu([
@@ -359,7 +313,7 @@ struct Index {
           { value: '搜索房间', icon: $r('app.media.typair_ui_search'), action: () => { this.field = '';this.roomAlias=''; this.modal = 'rooms'; } },
           { value: '添加好友', icon: $r('app.media.typair_ui_person_add'), action: () => { this.addFriend(); } }
         ], { placement: Placement.BottomRight, enableArrow: true, backgroundColor: Paper.card,
-          transition: TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: -4 })).animation({ duration: this.motionMs(140), curve: Curve.EaseOut }) }) }
+          transition: TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: -4 })).animation({ duration: this.motionMs(140), curve: Curve.EaseOut }) })
     }.width('100%').padding({ left: 22, right: 22, top: 12, bottom: 14 }).backgroundColor(Paper.canvas)
   }
 
@@ -402,50 +356,24 @@ struct Index {
   }
 
   @Builder
-  profilePage() {
-    Scroll() {
-      Column({ space: 18 }) {
-        this.avatar(this.vm.user?.avatar || '◌', 76)
-        Text(this.vm.user?.nickname || '').fontSize(24).fontWeight(FontWeight.Bold).fontColor(INK)
-        Text(`Typair ID：${this.vm.user?.username || ''}`).fontSize(13).fontColor(MUTED)
-        Column({ space: 14 }) {
-          Text('个人资料').fontSize(15).fontWeight(FontWeight.Medium).fontColor(INK).width('100%')
-          TextInput({ placeholder: '昵称', text: this.profileName }).maxLength(32).height(46).backgroundColor(Paper.field).onChange((value: string) => { this.profileName = value; })
-          TextInput({ placeholder: '头像文字或 Emoji', text: this.profileAvatar }).maxLength(8).height(46).backgroundColor(Paper.field).onChange((value: string) => { this.profileAvatar = value; })
-          Row() {
-            Column({ space: 4 }) {
-              Text('发送星星动效').fontSize(14).fontColor(INK)
-              Text(this.vm.reducedMotion ? '设备减少动态效果已开启，操作使用静态确认' : '也控制菜单、弹层、图片与轻回应的过渡').fontSize(11).fontColor(MUTED)
-            }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-            Toggle({ type: ToggleType.Switch, isOn: this.animations }).selectedColor(PURPLE).onChange((value: boolean) => { this.animations = value; })
-          }.width('100%')
-          Button('保存资料').width('100%').height(44).backgroundColor(PURPLE).fontColor(Color.White).onClick(() => { this.vm.action(async () => { await this.vm.saveProfile(this.profileName, this.profileAvatar, this.animations); }); })
-        }.padding(18).borderRadius(20).backgroundColor(Paper.card).width('100%')
-        Text(`连接到 ${this.vm.baseURL}`).fontSize(12).fontColor(MUTED).width('100%')
-        this.smallButton('更换服务器', () => { this.server = this.vm.baseURL; this.modal = 'server'; })
-        Button('退出登录').width('100%').height(46).backgroundColor('#F4EDF6').fontColor('#A85871').onClick(() => { this.vm.action(async () => { await this.vm.logout(); }); })
-        Text('Typair 0.2.18 · 本地开发体验').fontSize(11).fontColor(MUTED)
-      }.width('100%').padding({ left: 24, right: 24, top: 12, bottom: 24 })
-    }.layoutWeight(1).scrollBar(BarState.Off)
-  }
-
-  @Builder
   homePage() {
     Column() {
     this.homeHeader()
     Column() {
-      this.feedback(this.vm.tab !== '设置')
+      this.feedback()
+      if (!this.vm.connected) {
+        Button('连接诊断').height(44).fontSize(13).fontColor(PURPLE).backgroundColor(Color.Transparent)
+          .onClick(() => { this.vm.navigate('settings-connection'); })
+      }
       Stack() {
         Column() { this.conversationList() }.width('100%').height('100%').padding({left:22,right:22}).visibility(this.vm.tab === '消息' ? Visibility.Visible : Visibility.Hidden)
         Column() { this.friendsList() }.width('100%').height('100%').padding({left:22,right:22}).visibility(this.vm.tab === '联系人' ? Visibility.Visible : Visibility.Hidden)
-        SettingsPanel({vm:this.vm,hub:this.hub,onNavigate:(target:string) => { this.vm.navigate(target); }})
-          .visibility(this.vm.tab === '设置' ? Visibility.Visible : Visibility.Hidden)
       }.width('100%').layoutWeight(1)
       
     }.width('100%').layoutWeight(1).backgroundColor(Paper.canvas).clip(true)
       .opacity(this.authHomeOpacity).translate({ y: this.authHomeOffset })
     if(this.keyboard.height<=0) {Row() {
-      ForEach(['消息', '联系人', '设置'], (tab: string) => {
+      ForEach(['消息', '联系人'], (tab: string) => {
         Column({ space: 5 }) {
           if (tab === '联系人') {
             Badge({ count: this.vm.incoming.length, maxCount: 99,
@@ -453,7 +381,7 @@ struct Index {
               Image($r('app.media.typair_ui_contacts')).width(21).height(21).fillColor(this.vm.tab === tab ? PURPLE : MUTED)
             }.accessibilityLevel('no-hide-descendants')
           } else {
-            Image(tab === '消息' ? $r('app.media.typair_ui_message') : $r('app.media.typair_ui_settings'))
+            Image($r('app.media.typair_ui_message'))
               .width(21).height(21).fillColor(this.vm.tab === tab ? PURPLE : MUTED)
           }
           Text(tab).fontSize(11).fontColor(this.vm.tab === tab ? PURPLE : MUTED)
@@ -476,7 +404,10 @@ struct Index {
     Column() {
       Stack({alignContent:Alignment.Center}) {
         Row({space:9}) {
-          ChatPresenceAvatar({vm:this.vm,present:this.vm.bothPresent})
+          ChatPresenceAvatar({vm: this.vm,
+            present: !history && this.vm.connected && this.vm.bothPresent && this.vm.current?.status === 'active' && !!this.vm.current?.peer && !this.vm.roomShield,
+            reduced: !this.vm.motionAllowed()
+          })
           Column({space:4}) {
             Text(this.vm.current ? this.title(this.vm.current) : '').fontSize(18).fontWeight(FontWeight.Medium).fontColor(INK).maxLines(1).textOverflow({overflow:TextOverflow.Ellipsis})
             Text(history ? this.vm.current?.type==='room'?'本次内容 · 退出后清除':'聊天记录' : this.vm.current?.admission==='pending'?'等待房主确认':this.peerStatus()).fontSize(10).fontColor(!history && (this.vm.bothPresent || this.vm.current?.peerOnline) ? '#66A38D' : MUTED).maxLines(1)
@@ -485,6 +416,11 @@ struct Index {
           right: !history && this.vm.current?.type === 'friend' ? 88 : 48 }).justifyContent(FlexAlign.Center)
         Row() {
           if(this.vm.current?.type==='room'){Button('退出').fontSize(13).width(48).height(44).backgroundColor(Color.Transparent).fontColor(PURPLE).onClick(()=>{this.modal='end';})}
+          if (!history && this.vm.current?.type === 'friend' && this.vm.current?.status === 'active') {
+            Button() { Image($r('app.media.typair_ui_settings')).width(21).height(21).fillColor(PURPLE).accessibilityLevel('no') }
+              .width(44).height(44).padding(0).backgroundColor(Color.Transparent).accessibilityText('互动设置')
+              .onClick(() => { this.vm.samePage.panel = true; this.vm.samePage.refresh(); })
+          }
           Blank()
           if(history) {
             Button() {Image($r('app.media.typair_ui_search')).width(22).height(22).fillColor(INK)}.width(44).height(44).backgroundColor(Color.Transparent).accessibilityText('搜索聊天记录').onClick(() => {this.historySearchOpen=!this.historySearchOpen;})
@@ -541,17 +477,25 @@ struct Index {
 
   @Builder
   addFriendDialog() {
-    Text('我的 Typair ID：' + (this.vm.user?.username || '')).fontSize(12).fontColor(MUTED).width('100%')
-    this.smallButton('复制我的 ID', () => { this.vm.action(async () => { await this.copyMyID(); }); })
-    TextInput({ placeholder: '搜索昵称或 Typair ID', text: this.field }).height(44).onChange((value: string) => { this.field = value; })
-    this.smallButton('查找用户', () => { this.vm.action(async () => { await this.vm.findUsers(this.field); }); }, true)
+    Row({ space: 8 }) {
+      Text('我的 Typair ID ' + (this.vm.user?.username || '')).fontSize(13).fontColor(MUTED).layoutWeight(1)
+      Button('复制 ID').height(44).fontSize(13).fontColor(PURPLE).backgroundColor(Color.Transparent)
+        .enabled(!this.vm.busy).onClick(() => { this.vm.action(async () => { await this.copyMyID(); }); })
+    }.width('100%')
+    TextInput({ placeholder: '输入完整 Typair ID', text: this.field }).height(44).maxLength(40)
+      .onChange((value: string) => { this.field = value; this.vm.clearUserSearch(); this.vm.error = ''; })
+    Button('搜索').height(44).width('100%').fontSize(14).backgroundColor(Paper.field).fontColor(PURPLE)
+      .enabled(!!this.field.trim() && !this.vm.busy).onClick(() => { this.vm.action(async () => { await this.vm.findUsers(this.field); }); })
+    if (this.vm.userSearchFinished && !this.vm.searchResults.length) {
+      Text('未找到该 Typair ID。').fontSize(13).fontColor(MUTED).width('100%')
+    }
     ForEach(this.vm.searchResults, (user: User) => {
       Row({ space: 10 }) {
         this.avatar(user.avatar, 34)
         Column({ space: 4 }) { Text(user.nickname).fontSize(14).fontColor(INK); Text(user.username).fontSize(11).fontColor(MUTED) }.alignItems(HorizontalAlign.Start).layoutWeight(1)
         this.smallButton(this.vm.friends.some((friend: User) => friend.id === user.id) ? '去聊天' : this.vm.outgoing.some((request: FriendRequest) => request.to.id === user.id) ? '等待回应' : '申请', () => {
           this.vm.action(async () => {
-            if (this.vm.friends.some((friend: User) => friend.id === user.id)) { await this.vm.openFriend(user.id); this.modal = ''; }
+            if (this.vm.friends.some((friend: User) => friend.id === user.id)) { await this.vm.openFriend(user.id); this.closeDialog(); }
             else if (!this.vm.outgoing.some((request: FriendRequest) => request.to.id === user.id)) { await this.vm.requestFriend(user.id); }
           });
         })
@@ -579,7 +523,7 @@ struct Index {
   @Builder
   modalContent() {
     Row() {
-      Text(this.modal==='room-privacy'?'隐私与记录':this.modal === 'friends' ? '添加好友' : this.modal === 'requests' ? '好友申请' : this.modal === 'create-room'?'只属于这一次交流':this.modal === 'rooms' ? '加入双人房间' : this.modal === 'server' ? '连接设置' : this.vm.current?.admission==='pending'?'取消本次加入？':'退出并结束本次房间？').fontSize(20).fontWeight(FontWeight.Bold).fontColor(INK).layoutWeight(1)
+      Text(this.modal==='room-privacy'?'隐私与记录':this.modal === 'friends' ? '添加好友' : this.modal === 'requests' ? '好友申请' : this.modal === 'create-room'?'创建双人房间':this.modal === 'rooms' ? '加入双人房间' : this.modal === 'server' ? '连接设置' : this.vm.current?.admission==='pending'?'取消本次加入？':'退出并结束本次房间？').fontSize(20).fontWeight(FontWeight.Bold).fontColor(INK).layoutWeight(1)
       Button('×').width(32).height(32).backgroundColor('#F1EFF8').fontColor(MUTED).onClick(() => { this.closeDialog(); })
     }.width('100%')
     if (this.modal === 'friends') { this.addFriendDialog() }
@@ -588,24 +532,33 @@ struct Index {
       Text('双人房间的文字、草稿和附件仅在运行内存中临时保留。退出后清除；离线设备到期清除，返回前重新核验。不会进入全局搜索、聊天足迹和常规备份。后台宽限60秒，邀请码最长10分钟，房间最长24小时。好友正式记录按现有规则保存。').fontSize(13).fontColor(MUTED).lineHeight(22)
       Text((ServiceEndpoint.production?'正式服务使用HTTPS传输，尚无端到端加密。':'当前开发服务可能使用HTTP，尚无端到端加密。')+'系统隐私窗口按设备支持情况启用；对方仍可自行拍照或记录。旧版本已落盘的房间数据及既有备份尚未物理删除，当前版本封存且不提供访问入口。').fontSize(12).fontColor(MUTED).lineHeight(21)
       if (this.vm.current?.peer) {
-        this.smallButton('举报与拉黑', () => {
+        this.smallButton('拉黑设置', () => {
           this.closeDialog();
-          this.vm.safety.report(this.vm.current?.peer || null, this.vm.current?.id || '', true);
+          this.vm.blocks.open(this.vm.current?.peer || null);
         })
       }
     }
-    else if(this.modal==='create-room'){
-      Text('房内可以回看。任一方退出后，本次内容清除，不进入搜索和聊天足迹。切后台立即遮蔽，短暂离开可在60秒内返回；邀请码最长10分钟，房间最长24小时。').fontSize(13).fontColor(MUTED).lineHeight(22)
-      TextInput({placeholder:'本次称呼（选填，默认房主）',text:this.roomAlias}).maxLength(20).height(46).onChange((value:string)=>{this.roomAlias=value;})
-      Text('房内只展示本次称呼。对方仍可能自行记录屏幕内容。').fontSize(11).fontColor(MUTED)
-      this.smallButton('创建临时房间',()=>{this.vm.action(async()=>{await this.vm.createRoom(this.roomAlias);this.modal='';});},true)
-    }
-    else if (this.modal === 'rooms') {
-      Text('输入六位邀请码，等待房主确认。退出后本次内容清除；短暂离开可在60秒内返回。').fontSize(13).fontColor(MUTED).lineHeight(22).width('100%')
-      TextInput({ placeholder: '输入六位邀请码', text: this.field }).maxLength(6).type(InputType.Number).height(46).onChange((value: string) => { this.field = value; })
-      TextInput({placeholder:'本次称呼（选填，默认来客）',text:this.roomAlias}).maxLength(20).height(46).onChange((value:string)=>{this.roomAlias=value;})
-      Text('房内只展示本次称呼。对方仍可能自行记录屏幕内容。').fontSize(11).fontColor(MUTED)
-      this.smallButton('申请加入', () => { this.vm.action(async () => { await this.vm.joinRoom(this.field,this.roomAlias); this.modal = ''; }); }, true)
+    else if (this.modal === 'create-room' || this.modal === 'rooms') {
+      Text(this.modal === 'create-room' ? '任一方退出后，双方都无法查看房内内容。' : '房主确认后进入。任一方退出后，房内内容无法查看。')
+        .fontSize(13).fontColor(MUTED).lineHeight(22).width('100%')
+      if (this.modal === 'rooms') {
+        Column({ space: 6 }) {
+          Text('6 位邀请码').fontSize(13).fontColor(MUTED)
+          TextInput({ placeholder: '000000', text: this.field }).maxLength(6).type(InputType.Number).height(46)
+            .fontSize(24).textAlign(TextAlign.Center).accessibilityText('6 位邀请码')
+            .onChange((value: string) => { this.field = value; })
+        }.width('100%').alignItems(HorizontalAlign.Start)
+      }
+      Column({ space: 6 }) {
+        Text('房内称呼（选填）').fontSize(13).fontColor(MUTED)
+        TextInput({ placeholder: this.modal === 'create-room' ? '房主' : '来客', text: this.roomAlias }).maxLength(20).height(46)
+          .accessibilityText('房内称呼（选填）').onChange((value: string) => { this.roomAlias = value; })
+      }.width('100%').alignItems(HorizontalAlign.Start)
+      if (this.modal === 'create-room') {
+        this.smallButton('创建房间', () => { this.vm.action(async () => { await this.vm.createRoom(this.roomAlias); this.modal = ''; }); }, true)
+      } else {
+        this.smallButton('申请加入', () => { this.vm.action(async () => { await this.vm.joinRoom(this.field, this.roomAlias); this.modal = ''; }); }, true)
+      }
     } else if (this.modal === 'server') {
       Text('填写要连接的 Typair 服务地址。').fontSize(13).fontColor(MUTED).lineHeight(22)
       TextInput({ placeholder: '输入完整服务地址', text: this.server }).height(48).onChange((value: string) => { this.server = value; })
@@ -624,11 +577,6 @@ struct Index {
       Button('‹').width(44).height(44).fontSize(27).backgroundColor(Color.Transparent).fontColor(PURPLE)
         .accessibilityText('返回').onClick(() => { this.onBackPress(); })
       Text(settingsPageTitle(name)).fontSize(19).fontColor(INK).layoutWeight(1)
-      if (name === 'settings-stars') {
-        Button() { Image($r('app.media.typair_ui_message')).width(21).height(21).fillColor(PURPLE).accessibilityLevel('no') }
-          .width(44).height(44).padding(0).backgroundColor(Color.Transparent).accessibilityText('查看同页邀请')
-          .onClick(() => { this.vm.samePage.panel = true; this.vm.samePage.refresh(); })
-      }
     }.width('100%').padding({left:8,right:20,top:8,bottom:8})
     if (name.startsWith('account-')) {
       AccountSecurityPanel({vm:this.vm,page:name,onNavigate:(target:string) => { this.vm.navigate(target); }}).layoutWeight(1)
@@ -645,7 +593,7 @@ struct Index {
         if (name === 'live') { this.livePage() }
         else if (name === 'history') { this.historyPage() }
         else if (settingsPageTitle(name)) { this.settingsDetail(name) }
-        else { ProfilePanel({ hub: this.hub, vm: this.vm, onClose: () => { this.closeProfile(); } }) }
+        else { ProfilePanel({ hub: this.hub, vm: this.vm, onClose: () => { this.closeProfile(); }, onSettings: () => { this.vm.navigate('settings'); } }) }
       }.width('100%').height('100%').backgroundColor(name==='live'?Paper.canvas:PAPER).translate({ x: name === 'social' ? this.profileOffset : 0 })
         .onAreaChange((_old: Area, area: Area) => { this.swipeWidth=Number(area.width); this.swipeOriginX=Number(area.globalPosition.x); })
         .parallelGesture(PanGesture({direction:PanDirection.Horizontal,distance:18}).onActionStart((event: GestureEvent) => {this.beginChatSwipe(event);}).onActionEnd((event: GestureEvent) => {this.endChatSwipe(event);}).onActionCancel(() => {this.swipeBlocked=true;}))
@@ -666,10 +614,10 @@ struct Index {
         }.width('100%').height('100%').justifyContent(FlexAlign.Center).padding(28).backgroundColor(Paper.card)
       } else {
       Navigation(this.paths) {
-        Column() { if (this.vm.sessionState === 'checking' || this.vm.sessionState === 'offline') { this.sessionRecovery() } else if (!this.vm.user) { this.loginPage() } else if (!this.vm.accessReady) { AccountAccessPanel({vm:this.vm}) } else { this.homePage() } }.width('100%').height('100%').backgroundColor(Paper.canvas)
+        Column() { if (this.vm.sessionState === 'checking' || this.vm.sessionState === 'offline') { this.sessionRecovery() } else if (!this.vm.user) { this.loginPage() } else { this.homePage() } }.width('100%').height('100%').backgroundColor(Paper.canvas)
       }.navDestination(this.destination).hideTitleBar(true).mode(NavigationMode.Stack).width('100%').height('100%')
-        .enabled(this.modal !== 'consent' && !this.policy.document)
-        .accessibilityLevel(this.modal === 'consent' || this.policy.document ? 'no-hide-descendants' : 'auto')
+        .enabled(!this.vm.blocks.panel)
+        .accessibilityLevel(this.vm.blocks.panel ? 'no-hide-descendants' : 'auto')
         .customNavContentTransition((from: NavContentInfo, to: NavContentInfo, operation: NavigationOperation) => { return this.profileTransition(from, to, operation); })
       if(this.vm.roomShield && this.vm.current?.type==='room'){
         Column({space:18}){Text('本次房间已遮蔽').fontSize(20).fontColor(INK);Text('确认房间状态后继续，到期后自动清除。').fontSize(13).fontColor(MUTED);Button('重新连接').backgroundColor(PURPLE).onClick(()=>{this.vm.verifyRoom();});Button('退出房间').backgroundColor(Color.Transparent).fontColor(PURPLE).onClick(()=>{this.modal='end';})}.width('100%').height('100%').justifyContent(FlexAlign.Center).backgroundColor(PAPER).padding(24)
@@ -679,19 +627,15 @@ struct Index {
           .transition(TransitionEffect.OPACITY.animation({ duration: this.motionMs(120) }))
         Scroll() {
           Column({ space: 17 }) {
-            if (this.modal === 'consent') {
-              ConsentPrompt({ policy: this.policy, saving: this.consentSaving,
-                onAccept: () => { this.acceptPolicy(); }, onCancel: () => { this.closeDialog(); } })
-            } else { this.modalContent() }
+            this.modalContent()
           }.width('100%').padding(23).backgroundColor(Paper.card).borderRadius(25)
         }
           .width('92%').constraintSize({ maxWidth: 440, maxHeight: '82%' }).scrollBar(BarState.Off)
-          .enabled(!this.policy.document).accessibilityLevel(this.policy.document ? 'no-hide-descendants' : 'auto')
           .transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: 8 })).animation({ duration: this.motionMs(180), curve: Curve.EaseOut }))
       }
       if (!this.vm.roomShield && this.vm.user && (this.vm.page === 'live' || this.vm.page === 'history')) { ChatGallery({ vm: this.vm }) }
       SamePagePanel({vm:this.vm,interactions:this.vm.samePage,blocked:!!this.modal || !!chatMedia.ids.length || !this.launch.ready})
-      if(this.vm.user && this.vm.safety.panel){SafetyPanel({vm:this.vm,safety:this.vm.safety,onClose:()=>{this.vm.safety.panel=false;}})}
+      if (this.vm.user && this.vm.blocks.panel) { BlockPanel({blocks: this.vm.blocks, onClose: () => { this.vm.blocks.panel = false; }}) }
       }
       }.width('100%').height('100%')
         // The destination is ready under the paper launch layer. It becomes
@@ -702,7 +646,6 @@ struct Index {
       if (this.launch.visible) {
         TypairSplash({ clock: this.launch, reducedMotion: this.vm.reducedMotion })
       }
-      if(this.policy.document){LegalReader({documentId:this.policy.document,onClose:()=>{this.policy.document='';}})}
     }.width('100%').height('100%')
   }
 }

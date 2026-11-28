@@ -104,12 +104,22 @@ test('birthday validation rejects impossible and future dates atomically, and ne
 test('old profile JSON acquires new defaults without losing media, age, scopes or existing data', async t => {
   const f = await fixture(t), owner = await f.register('legacy-profile'), friend = await f.register('legacy-friend');
   await f.friend(owner, friend);
-  f.app.db.prepare('INSERT INTO social_profiles VALUES(?,?,?)').run(owner.user.id, JSON.stringify({ gender:'其他', age:22, bio:'保留旧签名', interests:['音乐'], visibility:{ gender:'self', age:'friends', bio:'friends', interests:'friends' }, topics:[] }), new Date().toISOString());
+  const interests = ['音乐', '阅读', '旅行', '美食', '散步', '摄影'];
+  const chatPreferences = '慢'.repeat(61);
+  f.app.db.prepare('INSERT INTO social_profiles VALUES(?,?,?)').run(owner.user.id, JSON.stringify({ gender:'其他', age:22, bio:'保留旧签名', interests, chatPreferences, visibility:{ gender:'self', age:'friends', bio:'friends', interests:'friends' }, topics:[] }), new Date().toISOString());
   const own = await f.api(`/social/profiles/${owner.user.id}`, owner.token);
   assert.equal(own.user.presenceMode,'online'); assert.equal(own.age,22); assert.equal(own.school,''); assert.equal(own.birthday,''); assert.equal(own.display.age,true); assert.equal(own.visibility.school,'friends');
-  await f.api('/social/profile', owner.token, { school:'新学校', display:{ school:true } });
+  await f.api('/social/profile', owner.token, { school:'新学校', display:{ school:true }, interests, chatPreferences });
   const peer = await f.api(`/social/profiles/${owner.user.id}`, friend.token);
   assert.equal(peer.gender,''); assert.equal(peer.bio,'保留旧签名'); assert.equal(peer.age,22); assert.equal(peer.school,'新学校');
+  assert.deepEqual(peer.interests, interests);
+  assert.equal(peer.chatPreferences, chatPreferences);
+  await f.api('/social/profile', owner.token, { interests:[...interests.slice(0, 5), '新的爱好'] }, 400);
+  await f.api('/social/profile', owner.token, { chatPreferences:'快'.repeat(61) }, 400);
+  const updated = await f.api('/social/profile', owner.token, { interests:interests.slice(0, 5), chatPreferences:'慢'.repeat(60) });
+  assert.deepEqual(updated.interests, interests.slice(0, 5));
+  assert.equal(updated.chatPreferences.length, 60);
+  await f.api('/social/profile', owner.token, { interests, chatPreferences }, 400);
 });
 
 test('activity APIs are retired for reads and writes; fresh databases contain only profile/read shared tables', async t => {

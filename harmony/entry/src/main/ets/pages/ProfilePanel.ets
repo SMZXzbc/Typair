@@ -11,7 +11,9 @@ import { ChatCalendarPanel } from './ChatCalendar';
 import { EMPTY_CALENDAR } from '../model/CalendarData';
 import { ZoomImage } from './ZoomImage';
 import { ProfileImageCrop } from './ProfileImageCrop';
+import { MAX_PROFILE_INTERESTS, MAX_PROFILE_CHAT_PREFERENCES, PROFILE_GENDERS, ProfileEditorFields, profileEditorPatch } from '../model/ProfileEditorFields';
 const PURPLE: string = Paper.purple; const INK: string = Paper.ink; const MUTED: string = Paper.muted;
+const TAG_FIELDS: string[] = ['gender', 'age', 'school', 'region', 'occupation', 'interests'];
 const SCOPE_OPTIONS: SelectOption[] = [{ value: '登录用户' }, { value: '好友' }, { value: '仅自己' }];
 @Component
 export struct SecureImage {
@@ -44,10 +46,9 @@ export struct ProfilePanel {
   @ObjectLink hub: SocialStore;
   @ObjectLink vm: ChatStore;
   onClose: () => void = () => {};
+  onSettings: () => void = () => {};
   @State draft: ProfileMutation = new ProfileMutation();
   @State topicTexts: Topic[] = [];
-  @State interests: string = '';
-  @State ageText: string = '';
   @State statusMinutes: string = '60';
   @State crop: MediaDraft | null = null;
   @State cropTarget: string = '';
@@ -59,15 +60,12 @@ export struct ProfilePanel {
   @State profileHeroHeight: number = 400;
   @State profileWidth: number = 360;
   @State profileField: string = '';
-  @State profileValue: string = '';
-  @State profileShown: boolean = false;
-  @State profileScope: number = 1;
+  @State editorFields: ProfileEditorFields = new ProfileEditorFields(new ProfileMutation());
   private cropSequence: number = 0;
   private editorSequence: number = 0;
   private cropDirect: boolean = false;
   private profileDraftBefore: ProfileMutation | null = null;
   private profileTopicsBefore: Topic[] = [];
-  private profileInterestsBefore: string = '';
   private profileMinutesBefore: string = '';
   private profileScroller: Scroller = new Scroller();
   private paths: NavPathStack = new NavPathStack();
@@ -88,7 +86,7 @@ export struct ProfilePanel {
     if (this.hub.route === 'crop') { this.cancelCrop(); return; }
     if (this.hub.route === 'edit-profile' && this.profileField) {
       ++this.editorSequence;
-      if (this.profileDraftBefore) { this.draft = this.profileDraftBefore; this.topicTexts = this.profileTopicsBefore; this.interests = this.profileInterestsBefore; this.statusMinutes = this.profileMinutesBefore; }
+      if (this.profileDraftBefore) { this.draft = this.profileDraftBefore; this.topicTexts = this.profileTopicsBefore; this.statusMinutes = this.profileMinutesBefore; }
       this.profileField = ''; this.hub.error = ''; this.syncRoute('edit-profile'); return;
     }
     if (!this.hub.back()) { this.onClose(); }
@@ -136,7 +134,7 @@ export struct ProfilePanel {
     if (profile.display) { value.display = JSON.parse(JSON.stringify(profile.display)) as ProfileDisplay; }
     value.chatPreferences = profile.chatPreferences; value.status = { text: profile.status.text, availability: profile.status.availability, expiresAt: profile.status.expiresAt };
     value.visibility = JSON.parse(JSON.stringify(profile.visibility)) as Visibility;
-    this.draft = value; this.interests = profile.interests.join('，'); this.ageText = profile.age === null ? '' : profile.age.toString();
+    this.draft = value;
     this.topicTexts = profile.topics.map((topic: Topic): Topic => ({ id: topic.id, text: topic.text }));
     this.statusMinutes = profile.status.expiresAt ? Math.max(1, Math.round((new Date(profile.status.expiresAt).getTime() - Date.now()) / 60000)).toString() : '60';
     this.profileField = ''; this.hub.push('edit-profile'); this.syncRoute('edit-profile');
@@ -150,85 +148,85 @@ export struct ProfilePanel {
     switch (key) { case 'gender': v.gender = value; break; case 'age': v.age = value; break; case 'school': v.school = value; break; case 'region': v.region = value; break; case 'occupation': v.occupation = value; break; case 'bio': v.bio = value; break; case 'interests': v.interests = value; break; case 'chatPreferences': v.chatPreferences = value; break; case 'status': v.status = value; break; case 'topics': v.topics = value; break; case 'cover': v.cover = value; break; default: v.online = value; }
     this.draft.visibility = v;
   }
-  private fieldLabel(key: string): string {
-    switch (key) { case 'nickname': return '名字'; case 'gender': return '性别'; case 'birthday': return '生日'; case 'school': return '学校'; case 'region': return '地区'; case 'occupation': return '职业'; case 'bio': return '个性签名'; case 'interests': return '爱好'; case 'chatPreferences': return '聊天偏好'; case 'avatar': return '头像'; case 'cover': return '背景图'; case 'status': return '此刻状态'; case 'topics': return '开场话题'; case 'preview': return '主页预览'; default: return '更多设置'; }
+  private editorTitle(group: string): string {
+    switch (group) {
+      case 'identity': return '名字与签名';
+      case 'basics': return '基本资料';
+      case 'schoolWork': return '学校与职业';
+      case 'interests': return '爱好与聊天偏好';
+      case 'privacy': return '展示设置';
+      case 'avatar': return '编辑头像';
+      case 'cover': return '编辑背景图';
+      case 'status': return '此刻状态';
+      case 'topics': return '开场话题';
+      case 'preview': return '主页预览';
+      default: return '编辑资料';
+    }
   }
-  private fieldValue(key: string): string {
-    switch (key) { case 'nickname': return this.draft.nickname; case 'gender': return this.draft.gender; case 'birthday': return this.draft.birthday; case 'school': return this.draft.school; case 'region': return this.draft.region; case 'occupation': return this.draft.occupation; case 'bio': return this.draft.bio; case 'interests': return this.interests; case 'chatPreferences': return this.draft.chatPreferences; default: return ''; }
-  }
-  private tagKey(): string { return this.profileField === 'birthday' ? 'age' : this.profileField; }
-  private hasTag(): boolean { return ['gender', 'birthday', 'school', 'region', 'occupation', 'interests'].includes(this.profileField); }
   private tagShown(key: string, display: ProfileDisplay = this.draft.display): boolean {
     if (!display) { return ['gender', 'age', 'interests'].includes(key); }
     switch (key) { case 'gender': return display.gender; case 'age': return display.age; case 'school': return display.school; case 'region': return display.region; case 'occupation': return display.occupation; default: return display.interests; }
   }
+  private setTagShown(key: string, shown: boolean): void {
+    const display = JSON.parse(JSON.stringify(this.draft.display)) as ProfileDisplay;
+    switch (key) {
+      case 'gender': display.gender = shown; break;
+      case 'age': display.age = shown; break;
+      case 'school': display.school = shown; break;
+      case 'region': display.region = shown; break;
+      case 'occupation': display.occupation = shown; break;
+      case 'interests': display.interests = shown; break;
+    }
+    this.draft.display = display;
+  }
   private openProfileField(key: string): void {
     ++this.coverSequence; this.coverColor = '';
-    ++this.editorSequence; this.profileField = key; this.profileValue = this.fieldValue(key); this.hub.error = '';
+    ++this.editorSequence; this.profileField = key; this.hub.error = '';
     this.profileDraftBefore = JSON.parse(JSON.stringify(this.draft)) as ProfileMutation;
-    this.profileTopicsBefore = this.topicTexts.map((topic: Topic): Topic => ({ id: topic.id, text: topic.text })); this.profileInterestsBefore = this.interests; this.profileMinutesBefore = this.statusMinutes;
-    this.profileShown = this.tagShown(this.tagKey()) && (key !== 'birthday' || !!this.draft.birthday || this.draft.age !== null);
-    this.profileScope = Math.max(0, ['public', 'friends', 'self'].indexOf(this.visibilityValue(this.tagKey())));
+    this.editorFields = new ProfileEditorFields(this.draft);
+    this.profileTopicsBefore = this.topicTexts.map((topic: Topic): Topic => ({ id: topic.id, text: topic.text }));
+    this.profileMinutesBefore = this.statusMinutes;
     this.syncRoute('edit-profile');
   }
-  private calendarAge(value: string): number | null {
-    if (!value) { return null; }
-    const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
-    return Number(today.slice(0, 4)) - Number(value.slice(0, 4)) - (today.slice(5) < value.slice(5) ? 1 : 0);
-  }
   private async saveProfileField(): Promise<void> {
-    const key = this.profileField; const sequence = this.editorSequence; const value = this.profileValue.trim();
-    if (key === 'nickname' && !value) { this.hub.error = '名字不能为空'; return; }
-    if (key === 'birthday' && value) {
-      const date = new Date(value + 'T00:00:00Z'); const age = this.calendarAge(value);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value || value > new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10) || age === null || age > 130) { this.hub.error = '请填写有效生日，格式为 YYYY-MM-DD'; return; }
-    }
-    const interests = value.split(/[，,]/).map((item: string) => item.trim()).filter((item: string) => !!item);
-    if (key === 'interests' && (interests.length > 12 || interests.some((item: string) => item.length > 20))) { this.hub.error = '最多12个爱好，每个不超过20字'; return; }
-    switch (key) { case 'nickname': this.draft.nickname = value; break; case 'gender': this.draft.gender = value; break; case 'birthday': this.draft.birthday = value; this.draft.age = this.calendarAge(value); this.ageText = this.draft.age === null ? '' : this.draft.age.toString(); break; case 'school': this.draft.school = value; break; case 'region': this.draft.region = value; break; case 'occupation': this.draft.occupation = value; break; case 'bio': this.draft.bio = value; break; case 'interests': this.interests = value; this.draft.interests = interests; break; case 'chatPreferences': this.draft.chatPreferences = value; break; }
-    if (this.hasTag()) {
-      const display = JSON.parse(JSON.stringify(this.draft.display)) as ProfileDisplay;
-      switch (this.tagKey()) { case 'gender': display.gender = this.profileShown; break; case 'age': display.age = this.profileShown; break; case 'school': display.school = this.profileShown; break; case 'region': display.region = this.profileShown; break; case 'occupation': display.occupation = this.profileShown; break; default: display.interests = this.profileShown; }
-      this.draft.display = display; this.setVisibility(this.tagKey(), this.profileScope);
-    }
-    const draft = this.draft;
-    const patch: ProfilePatch = {};
+    const key = this.profileField, sequence = this.editorSequence, draft = this.draft;
+    const before = this.profileDraftBefore ?? draft;
+    const patch = profileEditorPatch(key, this.editorFields, before);
     switch (key) {
-      case 'nickname': patch.nickname = this.draft.nickname; break;
-      case 'gender': patch.gender = this.draft.gender; break;
-      case 'birthday': patch.birthday = this.draft.birthday; break;
-      case 'school': patch.school = this.draft.school; break;
-      case 'region': patch.region = this.draft.region; break;
-      case 'occupation': patch.occupation = this.draft.occupation; break;
-      case 'bio': patch.bio = this.draft.bio; break;
-      case 'interests': patch.interests = this.draft.interests; break;
-      case 'chatPreferences': patch.chatPreferences = this.draft.chatPreferences; break;
-      case 'avatar': patch.avatar = this.draft.avatar; patch.avatarMediaId = this.draft.avatarMediaId; break;
-      case 'cover': patch.coverMediaId = this.draft.coverMediaId; break;
-      case 'status': patch.status = this.draft.status; break;
+      case 'avatar':
+        if (draft.avatar !== before.avatar) { patch.avatar = draft.avatar; }
+        if (draft.avatarMediaId !== before.avatarMediaId) { patch.avatarMediaId = draft.avatarMediaId; }
+        break;
+      case 'cover':
+        if (draft.coverMediaId !== before.coverMediaId) { patch.coverMediaId = draft.coverMediaId; }
+        if (draft.visibility.cover !== before.visibility.cover) { patch.visibility = { cover: draft.visibility.cover }; }
+        break;
+      case 'privacy': {
+        const d = draft.display, old = before.display, v = draft.visibility, previous = before.visibility;
+        patch.display = {
+          gender: d.gender === old.gender ? undefined : d.gender, age: d.age === old.age ? undefined : d.age,
+          school: d.school === old.school ? undefined : d.school, region: d.region === old.region ? undefined : d.region,
+          occupation: d.occupation === old.occupation ? undefined : d.occupation, interests: d.interests === old.interests ? undefined : d.interests
+        };
+        patch.visibility = {
+          gender: v.gender === previous.gender ? undefined : v.gender, age: v.age === previous.age ? undefined : v.age,
+          school: v.school === previous.school ? undefined : v.school, region: v.region === previous.region ? undefined : v.region,
+          occupation: v.occupation === previous.occupation ? undefined : v.occupation, interests: v.interests === previous.interests ? undefined : v.interests,
+          bio: v.bio === previous.bio ? undefined : v.bio, chatPreferences: v.chatPreferences === previous.chatPreferences ? undefined : v.chatPreferences,
+          online: v.online === previous.online ? undefined : v.online
+        };
+        if (JSON.stringify(patch.display) === '{}') { patch.display = undefined; }
+        if (JSON.stringify(patch.visibility) === '{}') { patch.visibility = undefined; }
+        break;
+      }
+      case 'status': patch.status = draft.status; break;
       case 'topics': patch.topics = this.topicTexts.filter((topic: Topic) => !!topic.text.trim()); break;
     }
-    switch (this.tagKey()) {
-      case 'gender': patch.display = { gender: this.draft.display.gender }; patch.visibility = { gender: this.draft.visibility.gender }; break;
-      case 'age': patch.display = { age: this.draft.display.age }; patch.visibility = { age: this.draft.visibility.age }; break;
-      case 'school': patch.display = { school: this.draft.display.school }; patch.visibility = { school: this.draft.visibility.school }; break;
-      case 'region': patch.display = { region: this.draft.display.region }; patch.visibility = { region: this.draft.visibility.region }; break;
-      case 'occupation': patch.display = { occupation: this.draft.display.occupation }; patch.visibility = { occupation: this.draft.visibility.occupation }; break;
-      case 'interests': patch.display = { interests: this.draft.display.interests }; patch.visibility = { interests: this.draft.visibility.interests }; break;
-      case 'bio': patch.visibility = { bio: this.draft.visibility.bio }; break;
-      case 'chatPreferences': patch.visibility = { chatPreferences: this.draft.visibility.chatPreferences }; break;
-      case 'status': patch.visibility = { status: this.draft.visibility.status }; break;
-      case 'topics': patch.visibility = { topics: this.draft.visibility.topics }; break;
-      case 'cover': patch.visibility = { cover: this.draft.visibility.cover }; break;
-      case 'privacy': patch.visibility = { gender: this.draft.visibility.gender, age: this.draft.visibility.age, school: this.draft.visibility.school, region: this.draft.visibility.region, occupation: this.draft.visibility.occupation, bio: this.draft.visibility.bio, interests: this.draft.visibility.interests, chatPreferences: this.draft.visibility.chatPreferences, status: this.draft.visibility.status, topics: this.draft.visibility.topics, cover: this.draft.visibility.cover, online: this.draft.visibility.online }; break;
-    }
+    if (JSON.stringify(patch) === '{}') { this.goBack(); return; }
     await this.hub.saveProfile(patch, true);
-    if (sequence === this.editorSequence && this.profileField === key && this.hub.route === 'edit-profile' && this.draft === draft && this.hub.ownProfile) { this.editProfile(this.hub.ownProfile); this.hub.error = ''; }
-  }
-  private async saveAllProfile(stayEditing: boolean = false): Promise<void> {
-    this.draft.interests = this.interests.split(/[，,]/).map((value: string) => value.trim()).filter((value: string) => !!value);
-    this.draft.topics = this.topicTexts.filter((topic: Topic) => !!topic.text.trim());
-    await this.hub.saveProfile(this.draft, stayEditing);
+    if (sequence === this.editorSequence && this.profileField === key && this.hub.route === 'edit-profile' && this.draft === draft && this.hub.ownProfile) {
+      this.editProfile(this.hub.ownProfile); this.hub.error = '';
+    }
   }
   private previewProfile(): SocialProfile {
     const user = this.vm.user!;
@@ -312,7 +310,9 @@ export struct ProfilePanel {
   }
   @Builder
   profileTag(text: string) {
-    Text(text).fontSize(12).fontColor('#E8E3EE').padding({left:10,right:10,top:4,bottom:4}).backgroundColor('#44201B26').borderRadius(15).margin({ right: 7, bottom: 7 })
+    Text(text).fontSize(12).fontColor('#E8E3EE').wordBreak(WordBreak.BREAK_ALL)
+      .constraintSize({maxWidth:Math.max(1,this.profileWidth - 44 - 7)})
+      .padding({left:10,right:10,top:4,bottom:4}).backgroundColor('#44201B26').borderRadius(15).margin({ right: 7, bottom: 7 })
   }
   private editProfilePart(profile: SocialProfile, field: string): void { this.editProfile(profile); this.openProfileField(field); }
   private chooseProfileTopic(profile: SocialProfile, topic: Topic, previewing: boolean): void {
@@ -328,14 +328,20 @@ export struct ProfilePanel {
         Row() {
           this.button('申请成为好友', () => { this.vm.action(async () => { await this.vm.requestFriend(profile.user.id); }); })
         }.width('100%').justifyContent(FlexAlign.Center).margin({top:24})
-        Button('举报与拉黑').width('100%').height(44).fontSize(13).backgroundColor(Color.Transparent).fontColor(PURPLE).onClick(()=>{this.vm.safety.report(profile.user);})
+      }
+      if (!previewing && profile.user.id !== this.vm.user?.id) {
+        Button('拉黑设置').width('100%').height(44).fontSize(13).backgroundColor(Color.Transparent).fontColor(PURPLE).onClick(()=>{this.vm.blocks.open(profile.user);})
       }
     }.width('100%').padding({left:22,right:22,top:22,bottom:28}).backgroundColor(Paper.canvas).borderRadius({topLeft:24,topRight:24}).margin({top:-22})
   }
   @Builder
+  profileCoverBackground(mediaId: string) {
+    if (mediaId) {
+      SecureImage({mediaId,epoch:this.hub.mediaEpoch,widthValue:this.profileWidth,heightValue:this.profileHeroHeight,radius:0,fallback:' '})
+    }
+  }
+  @Builder
   profileHero(profile: SocialProfile, previewing: boolean = false) {
-    Stack({alignContent:Alignment.TopStart}) {
-      if(profile.coverMediaId){SecureImage({mediaId:profile.coverMediaId,epoch:this.hub.mediaEpoch,widthValue:this.profileWidth,heightValue:Math.max(coverHeroMinHeight(this.profileWidth),this.profileHeroHeight),radius:0,fallback:' '})}
     Column() {
         Row({ space: 9 }) {
           if (!previewing) {
@@ -345,6 +351,8 @@ export struct ProfilePanel {
           Blank()
           if (!previewing && profile.user.id === this.vm.user?.id) {
             Button('编辑主页').height(38).padding({left:14,right:14}).fontSize(13).backgroundColor('#28FFFFFF').fontColor(Color.White).onClick(() => { this.editProfile(profile); })
+            Button({type:ButtonType.Circle}) { Image($r('app.media.typair_ui_settings')).width(20).height(20).fillColor(Color.White).accessibilityLevel('no') }
+              .width(44).height(44).padding(0).backgroundColor('#18FFFFFF').accessibilityText('设置').onClick(() => { this.onSettings(); })
           }
         }.width('100%').height(previewing ? 12 : 58).padding({left:14,right:14})
         Row().width('100%').height(previewing?22:46)
@@ -376,10 +384,15 @@ export struct ProfilePanel {
           if (profile.occupation && this.tagShown('occupation', profile.display)) { this.profileTag(profile.occupation) }
           if (this.tagShown('interests', profile.display)) { ForEach(profile.interests, (interest: string) => { this.profileTag(interest) }, (interest: string) => interest) }
         }.width('100%')
-        if (profile.chatPreferences) { Text(`和我聊天时 · ${profile.chatPreferences}`).fontSize(12).lineHeight(21).fontColor('#E2DBEA').width('100%').margin({top:10}) }
+        if (profile.chatPreferences) {
+          Text(`和我聊天时 · ${profile.chatPreferences}`).fontSize(12).lineHeight(21).fontColor('#E2DBEA')
+            .width('100%').wordBreak(WordBreak.BREAK_ALL).margin({top:10})
+        }
         }.width('100%').padding({left:22,right:22,bottom:48}).alignItems(HorizontalAlign.Start)
-    }.width('100%').constraintSize({minHeight:coverHeroMinHeight(this.profileWidth)}).onAreaChange((_old: Area,area: Area)=>{const height=Number(area.height);if(height!==this.profileHeroHeight){this.profileHeroHeight=height;}})
-    }.id('profile-cover').width('100%').backgroundColor('#40374C').clip(true).accessibilityText('查看背景图').onClick(()=>{this.openProfilePhoto(profile,'cover',previewing);})
+    }.id('profile-cover').width('100%').constraintSize({minHeight:coverHeroMinHeight(this.profileWidth)})
+      .backgroundColor('#40374C').background(this.profileCoverBackground(profile.coverMediaId), {align: Alignment.TopStart})
+      .clip(true).accessibilityText('查看背景图').onClick(()=>{this.openProfilePhoto(profile,'cover',previewing);})
+      .onAreaChange((_old: Area,area: Area)=>{const height=Number(area.height);if(height!==this.profileHeroHeight){this.profileHeroHeight=height;}})
   }
   @Builder
   profilePage(profile: SocialProfile) {
@@ -392,96 +405,171 @@ export struct ProfilePanel {
     }.width('100%').layoutWeight(1).scrollBar(BarState.Off)
   }
   @Builder
-  editRow(key: string, value: string = '') {
-    Row({ space: 12 }) {
-      Text(this.fieldLabel(key)).fontSize(15).fontColor('#929296').width(78)
-      if (key === 'cover' && this.draft.coverMediaId) { SecureImage({ mediaId: this.draft.coverMediaId, epoch: this.hub.mediaEpoch, widthValue: 55, heightValue: 43, radius: 6, fallback: ' ' }); Blank() }
-      else { Text(value || this.fieldValue(key) || '未填写').fontSize(15).fontColor(value || this.fieldValue(key) ? INK : '#B9B9BD').layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }) }
-      Image($r('app.media.typair_ui_chevron')).width(15).height(15).opacity(0.45)
-    }.width('100%').constraintSize({ minHeight: 58 }).padding({ top: 15, bottom: 15 }).border({ width: { bottom: 0.5 }, color: Paper.line }).onClick(() => { this.openProfileField(key); })
+  profileEditorCard() {
+    Column() {
+      Stack({alignContent: Alignment.TopEnd}) {
+        if (this.draft.coverMediaId) {
+          SecureImage({mediaId:this.draft.coverMediaId,epoch:this.hub.mediaEpoch,
+            widthValue:Math.max(1,this.profileWidth - 32),heightValue:92,radius:0,fallback:' '})
+        }
+        Button('换背景').fontSize(12).height(38).fontColor(INK).backgroundColor(Paper.card)
+          .accessibilityText('更换背景图').margin({top:10,right:10}).onClick(() => { this.openProfileField('cover'); })
+      }.width('100%').height(92).backgroundColor(Paper.tint)
+      Row({space:12}) {
+        Button({type:ButtonType.Circle}) {
+          SecureImage({mediaId:this.draft.avatarMediaId,epoch:this.hub.mediaEpoch,widthValue:56,heightValue:56,radius:28,fallback:this.draft.avatar})
+        }.width(56).height(56).backgroundColor(Color.Transparent).padding(0)
+          .accessibilityText('更换头像').onClick(() => { this.openProfileField('avatar'); })
+        Button({type:ButtonType.Normal}) {
+          Row({space:10}) {
+            Column({space:4}) {
+              Text(this.draft.nickname).fontSize(17).fontWeight(FontWeight.Medium).fontColor(INK)
+                .maxLines(1).textOverflow({overflow:TextOverflow.Ellipsis})
+              Text('Typair ID · ' + (this.vm.user?.username || '')).fontSize(11).fontColor(MUTED)
+                .maxLines(1).textOverflow({overflow:TextOverflow.Ellipsis})
+              Text(this.draft.bio || '添加个性签名').fontSize(12).fontColor(MUTED)
+                .maxLines(1).textOverflow({overflow:TextOverflow.Ellipsis})
+            }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+            Image($r('app.media.typair_ui_chevron')).width(15).height(15).opacity(0.55).accessibilityLevel('no')
+          }.width('100%')
+        }.layoutWeight(1).padding({top:10,bottom:10}).backgroundColor(Color.Transparent)
+          .accessibilityText('编辑名字与签名').onClick(() => { this.openProfileField('identity'); })
+      }.width('100%').padding({left:16,right:16,top:2,bottom:12})
+    }.width('100%').backgroundColor(Paper.card).borderRadius(18).clip(true)
   }
+
+  @Builder
+  profileGroupRow(key: string, summary: string, icon: Resource) {
+    Button({type:ButtonType.Normal}) {
+      Row({space:12}) {
+        Stack() {
+          Image(icon).width(18).height(18).fillColor(PURPLE).accessibilityLevel('no')
+        }.width(36).height(36).backgroundColor(Paper.tint).borderRadius(11)
+        Column({space:4}) {
+          Text(this.editorTitle(key)).fontSize(15).fontWeight(FontWeight.Medium).fontColor(INK)
+          Text(summary || '未填写').fontSize(12).fontColor(MUTED).maxLines(1).textOverflow({overflow:TextOverflow.Ellipsis})
+        }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+        Image($r('app.media.typair_ui_chevron')).width(15).height(15).opacity(0.5).accessibilityLevel('no')
+      }.width('100%')
+    }.width('100%').constraintSize({minHeight:60}).padding({left:14,right:14,top:9,bottom:9})
+      .backgroundColor(Color.Transparent).accessibilityText(this.editorTitle(key))
+      .onClick(() => { this.openProfileField(key); })
+  }
+
+  @Builder
+  profileEditorOverview() {
+    this.profileEditorCard()
+    Column() {
+      this.profileGroupRow('basics', [this.draft.gender, this.draft.birthday || (this.draft.age === null ? '' : this.draft.age + ' 岁'), this.draft.region].filter((value: string) => !!value).join(' · '), $r('app.media.typair_ui_profile'))
+      Divider().strokeWidth(0.5).color(Paper.line).margin({left:14,right:14})
+      this.profileGroupRow('schoolWork', [this.draft.school, this.draft.occupation].filter((value: string) => !!value).join(' · '), $r('app.media.typair_ui_contacts'))
+      Divider().strokeWidth(0.5).color(Paper.line).margin({left:14,right:14})
+      this.profileGroupRow('interests', [this.draft.interests.join('、'), this.draft.chatPreferences].filter((value: string) => !!value).join(' · '), $r('app.media.typair_ui_message'))
+      Divider().strokeWidth(0.5).color(Paper.line).margin({left:14,right:14})
+      this.profileGroupRow('privacy', '标签与可见范围', $r('app.media.auth_eye'))
+    }.width('100%').backgroundColor(Paper.card).borderRadius(18)
+    Button('完成').width('100%').height(46).backgroundColor(PURPLE).fontColor(Color.White).borderRadius(14)
+      .enabled(!this.hub.busy).onClick(() => { this.goBack(); })
+  }
+
+  @Builder
+  profileTextField(label: string, value: string, limit: number, change: (text: string) => void) {
+    Text(label).fontSize(13).fontColor(MUTED).width('100%')
+    TextInput({text:value,placeholder:label}).width('100%').height(46).maxLength(limit).backgroundColor(Paper.field)
+      .accessibilityText(label).onChange(change)
+  }
+
+  private genderOptions(): SelectOption[] {
+    const values = PROFILE_GENDERS.includes(this.editorFields.gender) ? PROFILE_GENDERS : PROFILE_GENDERS.concat([this.editorFields.gender]);
+    return values.map((value: string): SelectOption => ({value:value || '不填写'}));
+  }
+
+  private showBirthdayPicker(): void {
+    const parsed = new Date(this.editorFields.birthday + 'T00:00:00');
+    this.getUIContext().showDatePickerDialog({
+      start:new Date('1896-01-01'), end:new Date(), selected:Number.isNaN(parsed.getTime()) ? new Date('2000-01-01') : parsed,
+      onDateAccept:(date: Date) => {
+        this.editorFields.birthday = date.getFullYear().toString() + '-' + (date.getMonth() + 1).toString().padStart(2,'0') + '-' + date.getDate().toString().padStart(2,'0');
+      }
+    });
+  }
+
+  @Builder
+  profileGroupFields(key: string) {
+    Column({space:9}) {
+      if (key === 'identity') {
+        this.profileTextField('名字', this.editorFields.nickname, 32, (value: string) => { this.editorFields.nickname = value; })
+        Text('个性签名').fontSize(13).fontColor(MUTED).width('100%').margin({top:8})
+        TextArea({text:this.editorFields.bio,placeholder:'个性签名'}).width('100%').height(90).maxLength(200)
+          .backgroundColor(Paper.field).accessibilityText('个性签名').onChange((value: string) => { this.editorFields.bio = value; })
+      } else if (key === 'basics') {
+        Text('性别').fontSize(13).fontColor(MUTED).width('100%')
+        Select(this.genderOptions()).width('100%')
+          .selected(this.genderOptions().findIndex((option: SelectOption) => option.value === (this.editorFields.gender || '不填写')))
+          .value(this.editorFields.gender || '不填写').accessibilityText('性别')
+          .onSelect((index: number) => { if (index < PROFILE_GENDERS.length) { this.editorFields.gender = PROFILE_GENDERS[index]; } })
+        this.profileTextField('生日', this.editorFields.birthday, 10, (value: string) => { this.editorFields.birthday = value; })
+        this.button('选择生日', () => { this.showBirthdayPicker(); })
+        this.hint('完整生日仅自己可见，开启年龄标签后主页展示年龄。')
+        this.profileTextField('地区', this.editorFields.region, 80, (value: string) => { this.editorFields.region = value; })
+      } else if (key === 'schoolWork') {
+        this.profileTextField('学校', this.editorFields.school, 80, (value: string) => { this.editorFields.school = value; })
+        this.profileTextField('职业', this.editorFields.occupation, 40, (value: string) => { this.editorFields.occupation = value; })
+      } else if (key === 'interests') {
+        this.profileTextField('爱好', this.editorFields.interests, 260, (value: string) => { this.editorFields.interests = value; })
+        this.hint('用逗号分隔，最多 ' + MAX_PROFILE_INTERESTS + ' 个爱好，每个不超过 20 字。')
+        Text('聊天偏好').fontSize(13).fontColor(MUTED).width('100%').margin({top:12})
+        TextArea({text:this.editorFields.chatPreferences,placeholder:'聊天偏好'}).width('100%').height(92)
+          .maxLength(Math.max(MAX_PROFILE_CHAT_PREFERENCES, this.draft.chatPreferences.length))
+          .backgroundColor(Paper.field).accessibilityText('聊天偏好').onChange((value: string) => { this.editorFields.chatPreferences = value; })
+        this.hint(this.editorFields.chatPreferences.length + ' / ' + MAX_PROFILE_CHAT_PREFERENCES + ' 字')
+      }
+    }.width('100%').padding(18).backgroundColor(Paper.card).borderRadius(18)
+  }
+
   @Builder
   profileEditor(fieldMode: boolean = false, fieldKey: string = '') {
-    Row({ space: 10 }) {
-      Button('‹').fontSize(29).width(44).height(44).fontColor(INK).backgroundColor(Color.Transparent).accessibilityText('返回').onClick(() => { this.goBack(); })
-      Text(fieldKey ? fieldKey === 'preview' ? '主页预览' : '编辑' + this.fieldLabel(fieldKey) : '编辑资料').fontSize(18).fontWeight(FontWeight.Medium).fontColor(INK).textAlign(TextAlign.Center).layoutWeight(1)
-      if (!fieldMode) { Button('预览').height(40).fontSize(14).fontColor(INK).backgroundColor(Color.Transparent).onClick(() => { this.openProfileField('preview'); }) }
-      else if (fieldKey !== 'preview') { Button('保存').height(40).fontSize(14).fontColor('#EC6580').backgroundColor(Color.Transparent).enabled(!this.hub.busy).onClick(() => { this.run(async () => { await this.saveProfileField(); }); }) }
-      else { Blank().width(40) }
-    }.width('100%').padding({ left: 12, right: 12, top: 12, bottom: 12 }).backgroundColor(Paper.canvas)
+    Row({space:8}) {
+      Button('‹').fontSize(29).width(52).height(44).fontColor(INK).backgroundColor(Color.Transparent).padding(0)
+        .accessibilityText('返回').onClick(() => { this.goBack(); })
+      Text(this.editorTitle(fieldKey)).fontSize(18).fontWeight(FontWeight.Medium).fontColor(INK).textAlign(TextAlign.Center).layoutWeight(1)
+      if (!fieldMode) {
+        Button('预览').width(52).height(44).padding(0).fontSize(14).fontColor(PURPLE).backgroundColor(Color.Transparent)
+          .onClick(() => { this.openProfileField('preview'); })
+      } else if (fieldKey !== 'preview') {
+        Button('保存').width(52).height(44).padding(0).fontSize(14).fontColor(PURPLE).backgroundColor(Color.Transparent)
+          .enabled(!this.hub.busy).onClick(() => { this.run(async () => { await this.saveProfileField(); }); })
+      } else { Blank().width(52) }
+    }.width('100%').padding({left:10,right:10,top:8,bottom:8}).backgroundColor(Paper.canvas)
     if (this.hub.error) { Text(this.hub.error).fontSize(13).fontColor('#B44162').width('100%').padding(12).backgroundColor('#FFF0F3') }
     Scroll() {
-      Column({ space: 14 }) {
-        if (!fieldMode) {
-          Column({ space: 9 }) {
-            Stack({ alignContent: Alignment.BottomEnd }) {
-              SecureImage({ mediaId: this.draft.avatarMediaId, epoch: this.hub.mediaEpoch, widthValue: 96, heightValue: 96, radius: 48, fallback: this.draft.avatar })
-              Text('✎').fontSize(18).fontColor(Color.White).width(28).height(28).textAlign(TextAlign.Center).backgroundColor('#38383E').borderRadius(14)
-            }.onClick(() => { this.openProfileField('avatar'); })
-            Text('点击更换头像').fontSize(11).fontColor('#9C9CA1')
-          }.width('100%').padding({ top: 20, bottom: 14 })
-          Column() {
-            this.editRow('nickname')
-            Row({ space: 12 }) { Text('Typair ID').fontSize(15).fontColor('#929296').width(78); Text(this.vm.user?.username || '').fontSize(15).fontColor(INK).layoutWeight(1) }.width('100%').height(58)
-            this.editRow('cover', this.draft.coverMediaId ? '已设置' : '选择喜欢的图片')
-          }.width('100%').padding({ left: 17, right: 17 }).backgroundColor(Paper.card).borderRadius(18)
-          Column() { this.editRow('bio') }.width('100%').padding({ left: 17, right: 17 }).backgroundColor(Paper.card).borderRadius(18)
-          Column() {
-            this.editRow('gender')
-            this.editRow('birthday', this.draft.birthday || (this.draft.age === null ? '' : this.draft.age + ' 岁 · 还未设置生日'))
-            this.editRow('region'); this.editRow('occupation'); this.editRow('school'); this.editRow('interests')
-          }.width('100%').padding({ left: 17, right: 17 }).backgroundColor(Paper.card).borderRadius(18)
-          Column() { this.editRow('chatPreferences'); this.editRow('advanced', '可见范围与展示') }.width('100%').padding({ left: 17, right: 17 }).backgroundColor(Paper.card).borderRadius(18)
-          this.hint('资料可以留空，标签由你决定是否展示。')
-          Button('完成').width('100%').height(46).backgroundColor(PURPLE).fontColor(Color.White).borderRadius(14).enabled(!this.hub.busy).onClick(() => { this.goBack(); })
-        } else if (fieldKey === 'preview') { this.profileHero(this.previewProfile(), true); this.profileHomeContent(this.previewProfile(), true) }
-        else if (fieldKey === 'gender') {
-          Column() {
-            ForEach(['男', '女', '其他', '不透露', ''], (value: string) => {
-              Row() { Text(value || '不填写').fontSize(17).fontColor(INK).layoutWeight(1); if (this.profileValue === value) { Text('✓').fontSize(24).fontColor('#FF365B') } }
-                .width('100%').height(58).border({ width: { bottom: 0.5 }, color: Paper.line }).accessibilityText((value || '不填写') + (this.profileValue === value ? '，已选择' : '')).onClick(() => { this.profileValue = value; })
-            }, (value: string) => value)
-          }.width('100%').padding({ left: 18, right: 18 }).backgroundColor(Paper.card).borderRadius(18)
-        } else if (fieldKey === 'avatar' || fieldKey === 'cover') {
-          Column({ space: 15 }) {
-            if(fieldKey==='cover'&&this.coverColor){Stack(){}.id('profile-cover-preview').width(Math.min(360,this.profileWidth-72)).height(coverHeight(Math.min(360,this.profileWidth-72))).backgroundColor(this.coverColor).borderRadius(12)}
-            else{SecureImage({ mediaId: fieldKey === 'avatar' ? this.draft.avatarMediaId : this.draft.coverMediaId, epoch: this.hub.mediaEpoch, widthValue: fieldKey === 'avatar' ? 120 : Math.min(360,this.profileWidth-72), heightValue: fieldKey === 'avatar'?120:coverHeight(Math.min(360,this.profileWidth-72)), radius: fieldKey === 'avatar' ? 60 : 12, fallback: fieldKey==='avatar'?this.draft.avatar:' ' })}
-            this.button('选择图片并裁剪', () => { this.run(async () => { await this.chooseMedia(fieldKey, fieldKey); }); }, true)
-            this.button('移除图片', () => { if (fieldKey === 'avatar') { this.draft.avatarMediaId = ''; } else { ++this.coverSequence;this.coverColor='';this.draft.coverMediaId = ''; } })
-            if (fieldKey === 'cover') { this.coverPalette() }
-            if (fieldKey === 'avatar') { TextInput({ text: this.draft.avatar, placeholder: '备用头像文字或表情' }).maxLength(16).onChange((value: string) => { this.draft.avatar = value; }) }
-          }.width('100%').padding(18).backgroundColor(Paper.card).borderRadius(18)
-        } else if (fieldKey === 'status') { Column({ space: 12 }) { this.profileStatusEditor() }.width('100%').padding(18).backgroundColor(Paper.card).borderRadius(18) }
-        else if (fieldKey === 'topics') { Column({ space: 12 }) { this.profileTopicEditor() }.width('100%').padding(18).backgroundColor(Paper.card).borderRadius(18) }
-        else if (fieldKey === 'advanced') { this.profileAdvancedEditor() }
-        else {
-          Column({ space: 12 }) {
-            if (fieldKey === 'bio' || fieldKey === 'chatPreferences') {
-              TextArea({ text: this.profileValue, placeholder: this.fieldLabel(fieldKey) }).height(150).maxLength(fieldKey === 'bio' ? 200 : 500).backgroundColor(Paper.field).onChange((value: string) => { this.profileValue = value; })
-            } else if (fieldKey === 'birthday') {
-              TextInput({ text: this.profileValue, placeholder: 'YYYY-MM-DD' }).maxLength(10).onChange((value: string) => { this.profileValue = value; })
-              this.button('选择生日', () => { this.getUIContext().showDatePickerDialog({ start: new Date('1896-01-01'), end: new Date(), selected: this.profileValue ? new Date(this.profileValue + 'T12:00:00') : new Date('2000-01-01'), onDateAccept: (date: Date) => { this.profileValue = `${date.getFullYear()}-${(date.getMonth() + 1).toString().padStart(2, '0')}-${date.getDate().toString().padStart(2, '0')}`; } }); })
-              this.hint('完整生日仅自己可见。开启年龄标签后，主页只展示自动计算的年龄。')
+      Column({space:14}) {
+        if (!fieldMode) { this.profileEditorOverview() }
+        else if (fieldKey === 'preview') { this.profileHero(this.previewProfile(), true); this.profileHomeContent(this.previewProfile(), true) }
+        else if (fieldKey === 'avatar' || fieldKey === 'cover') {
+          Column({space:15}) {
+            if (fieldKey === 'cover' && this.coverColor) {
+              Stack(){}.id('profile-cover-preview').width(Math.min(360,this.profileWidth-72)).height(coverHeight(Math.min(360,this.profileWidth-72))).backgroundColor(this.coverColor).borderRadius(12)
             } else {
-              TextInput({ text: this.profileValue, placeholder: this.fieldLabel(fieldKey) }).maxLength(fieldKey === 'nickname' ? 32 : fieldKey === 'interests' ? 260 : fieldKey === 'occupation' ? 40 : 80).backgroundColor(Paper.field).onChange((value: string) => { this.profileValue = value; })
-              if (fieldKey === 'interests') { this.hint('用逗号分隔，最多12个爱好，每个不超过20字。') }
+              SecureImage({mediaId:fieldKey === 'avatar' ? this.draft.avatarMediaId : this.draft.coverMediaId,epoch:this.hub.mediaEpoch,
+                widthValue:fieldKey === 'avatar' ? 120 : Math.min(360,this.profileWidth-72),heightValue:fieldKey === 'avatar' ? 120 : coverHeight(Math.min(360,this.profileWidth-72)),
+                radius:fieldKey === 'avatar' ? 60 : 12,fallback:fieldKey === 'avatar' ? this.draft.avatar : ' '})
+            }
+            this.button('选择图片并裁剪', () => { this.run(async () => { await this.chooseMedia(fieldKey, fieldKey); }); }, true)
+            this.button('移除图片', () => { if (fieldKey === 'avatar') { this.draft.avatarMediaId = ''; } else { ++this.coverSequence; this.coverColor=''; this.draft.coverMediaId = ''; } })
+            if (fieldKey === 'cover') {
+              this.coverPalette()
+              this.profileVisibilityRow('cover', '背景图可见范围')
+            } else {
+              this.profileTextField('备用头像文字或表情', this.draft.avatar, 16, (value: string) => { this.draft.avatar = value; })
             }
           }.width('100%').padding(18).backgroundColor(Paper.card).borderRadius(18)
-        }
-        if (this.hasTag()) {
-          Text('是否在主页展示').fontSize(13).fontColor('#99999F').width('100%').margin({ top: 10 })
-          Column() {
-            Row() {
-              Text('展示' + (fieldKey === 'birthday' ? '年龄' : this.fieldLabel(fieldKey)) + '标签').fontSize(16).fontColor(INK).layoutWeight(1)
-              Toggle({ type: ToggleType.Switch, isOn: this.profileShown }).selectedColor('#FF365B').onChange((value: boolean) => { this.profileShown = value; })
-            }.width('100%').height(60)
-            Row() {
-              Text('谁可以看见').fontSize(14).fontColor(MUTED).layoutWeight(1)
-              Select(SCOPE_OPTIONS).selected(this.profileScope).value(SCOPE_OPTIONS[this.profileScope].value as string).onSelect((index: number) => { this.profileScope = index; })
-            }.width('100%').height(60)
-          }.width('100%').padding({ left: 18, right: 18 }).backgroundColor(Paper.card).borderRadius(18)
-        }
-      }.width('100%').padding({ left: fieldKey === 'preview' ? 0 : 16, right: fieldKey === 'preview' ? 0 : 16, top: 4, bottom: 30 }).alignItems(HorizontalAlign.Start)
+        } else if (fieldKey === 'status') { Column({space:12}) { this.profileStatusEditor() }.width('100%').padding(18).backgroundColor(Paper.card).borderRadius(18) }
+        else if (fieldKey === 'topics') { Column({space:12}) { this.profileTopicEditor() }.width('100%').padding(18).backgroundColor(Paper.card).borderRadius(18) }
+        else if (fieldKey === 'privacy') { this.profileAdvancedEditor() }
+        else { this.profileGroupFields(fieldKey) }
+      }.width('100%').padding({left:fieldKey === 'preview' ? 0 : 16,right:fieldKey === 'preview' ? 0 : 16,top:4,bottom:30})
+        .alignItems(HorizontalAlign.Start)
     }.width('100%').layoutWeight(1).scrollBar(BarState.Off).backgroundColor(Paper.canvas)
       .onAreaChange((_old: Area, area: Area) => { this.profileWidth = Math.max(1, Number(area.width)); })
   }
@@ -503,20 +591,39 @@ export struct ProfilePanel {
       }, (_topic: Topic, index: number) => index.toString())
       if (this.topicTexts.length < 3) { this.button('添加开场话题', () => { this.topicTexts = this.topicTexts.concat([{ id: '', text: '' }]); }) }
   }
+  private scopeIndex(key: string): number {
+    return Math.max(0, ['public', 'friends', 'self'].indexOf(this.visibilityValue(key)));
+  }
+  @Builder
+  profileVisibilityRow(key: string, label: string) {
+    Row({space:10}) {
+      Text(label).fontSize(14).fontColor(INK).layoutWeight(1)
+      Select(SCOPE_OPTIONS).selected(this.scopeIndex(key)).value(SCOPE_OPTIONS[this.scopeIndex(key)].value as string)
+        .accessibilityText(label).onSelect((index: number) => { this.setVisibility(key, index); })
+    }.width('100%').constraintSize({minHeight:48})
+  }
   @Builder
   profileAdvancedEditor() {
-    Column({ space: 12 }) {
-      this.profileStatusEditor()
-      this.profileTopicEditor()
-      this.section('资料可见范围')
-      ForEach(visibilityFields, (field: VisibilityField) => {
-        Row() {
-          Text(field.label).fontSize(14).fontColor(INK).layoutWeight(1)
-          Select(SCOPE_OPTIONS).selected(Math.max(0, ['public', 'friends', 'self'].indexOf(this.visibilityValue(field.key)))).value(SCOPE_OPTIONS[Math.max(0, ['public', 'friends', 'self'].indexOf(this.visibilityValue(field.key)))].value as string).onSelect((index: number) => { this.setVisibility(field.key, index); })
-        }.width('100%')
+    this.section('可见范围')
+    Column() {
+      this.profileVisibilityRow('bio','个性签名')
+      this.profileVisibilityRow('chatPreferences','聊天偏好')
+      this.profileVisibilityRow('online','在线状态')
+    }.width('100%').padding({left:16,right:16}).backgroundColor(Paper.card).borderRadius(18)
+    this.section('主页标签')
+    Column() {
+      ForEach(visibilityFields.filter((field: VisibilityField) => TAG_FIELDS.includes(field.key)), (field: VisibilityField) => {
+        Column() {
+          Row() {
+            Text('展示' + field.label + (field.key === 'interests' ? '' : '标签')).fontSize(14).fontColor(INK).layoutWeight(1)
+            Toggle({type:ToggleType.Switch,isOn:this.tagShown(field.key) && (field.key !== 'age' || this.draft.age !== null || !!this.draft.birthday)})
+              .selectedColor(PURPLE).enabled(field.key !== 'age' || this.draft.age !== null || !!this.draft.birthday)
+              .accessibilityText('展示' + field.label).onChange((shown: boolean) => { this.setTagShown(field.key,shown); })
+          }.width('100%').constraintSize({minHeight:44})
+          this.profileVisibilityRow(field.key, field.label + '可见范围')
+        }.width('100%').padding({top:6,bottom:6}).border({width:{bottom:0.5},color:Paper.line})
       }, (field: VisibilityField) => field.key)
-      Row() { Text('界面动画').fontSize(14).fontColor(INK).layoutWeight(1); Toggle({ type: ToggleType.Switch, isOn: this.draft.animations }).selectedColor(PURPLE).onChange((value: boolean) => { this.draft.animations = value; }) }.width('100%')
-    }.width('100%').padding(18).backgroundColor(Paper.card).borderRadius(18)
+    }.width('100%').padding({left:16,right:16}).backgroundColor(Paper.card).borderRadius(18)
   }
   @Builder
   cropPage() {

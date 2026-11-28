@@ -1,10 +1,8 @@
-import {LEGAL_VERSION} from '../server/legal.mjs';
 
 export function seedChatSession(page, token) {
-  return page.addInitScript(({token,version})=>{
+  return page.addInitScript(({token})=>{
     sessionStorage.setItem('chat-ing:single:token',token);
-    localStorage.setItem('typair:legal-consent',JSON.stringify({policyVersion:version,termsVersion:version,ageBand:'adult',privacy:true,terms:true,acceptedAt:new Date().toISOString()}));
-  },{token,version:LEGAL_VERSION});
+  },{token});
 }
 
 async function swipeBack(page) {

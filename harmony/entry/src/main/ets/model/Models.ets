@@ -2,7 +2,6 @@ import {TextMark,TextSelection,MarkSnapshot} from './TextMarks';
 import { WritingStyle } from './WritingCore';
 import { PaperPoint } from './PaperStars';
 import { SamePageSnapshot } from './SamePageStore';
-import { ConsentAck } from './LegalStore';
 export interface User { presence?: string | null; presenceMode?: string; writingStyle?: WritingStyle; id: string; username: string; nickname: string; avatar: string; animations: boolean; avatarMediaId?: string; }
 export interface ReferenceLocator { type: string; id: string; itemId?: string; }
 export interface ResolvedReference { type: string; id: string; itemId?: string; available: boolean; label: string; text: string; mediaIds: string[]; }
@@ -34,13 +33,13 @@ export interface HistoryResult { messages: Message[]; hasMore: boolean; hasNewer
 export interface ApiError { code: string; message: string; }
 export interface Envelope<T> { data?: T; error?: ApiError; }
 export interface Presence { roomVersion?:number; roomExpiresAt?: number; roomLeaseMs?: number; peerPresent: boolean; bothPresent: boolean; peerSharing?: boolean; }
-export interface EventData {point?:PaperPoint;presenceChanged?: boolean;textMarks?:TextMark[];selection?:TextSelection;stickerId?:string;placement?:StickerPlacement;createdAt?:string; writingStyle?: WritingStyle; accessChanged?: boolean;
+export interface EventData {point?:PaperPoint;presenceChanged?: boolean;textMarks?:TextMark[];selection?:TextSelection;stickerId?:string;placement?:StickerPlacement;createdAt?:string; writingStyle?: WritingStyle; accessChanged?: boolean; peerId?: string; blocked?: boolean;
   action?: string; hidden?: boolean; markedUnread?: boolean; clearBeforeSequence?: number; clearVersion?: number;
   clientId?: string; conversationId?: string; userId?: string; text?: string; revision?: number;
   peerPresent?: boolean; bothPresent?: boolean; peerSharing?: boolean; peerChallengeVisit?: string; message?: Message; messageId?: string; emoji?: string; eventId?: string;
 }
 export interface ServerEvent { type: string; data: EventData; eventId?: string; }
-export interface LoginBody { username: string; password: string; nickname?: string; consent?: ConsentAck | null; }
+export interface LoginBody { username: string; password: string; nickname?: string; }
 export interface ProfileBody { nickname: string; avatar: string; animations: boolean; }
 export interface UserIdBody { userId: string; }
 export interface JoinBody { inviteCode: string; alias?: string; privacyVersion?:number; }

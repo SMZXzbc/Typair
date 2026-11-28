@@ -3,7 +3,6 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {createApp} from '../server/app.mjs';
-import {LEGAL_VERSION} from '../server/legal.mjs';
 import {browserRuntime} from './browser-runtime.mjs';
 import {chatNavigate} from './chat-navigation-qa.mjs';
 
@@ -32,8 +31,7 @@ try{
  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,locale:'zh-CN',reducedMotion:'reduce'});page=await context.newPage();page.setDefaultTimeout(8000);page.on('pageerror',error=>errors.push(error.message));
  await page.addInitScript(({token, version}) => {
    sessionStorage.setItem('chat-ing:single:token', token);
-   localStorage.setItem('typair:legal-consent', JSON.stringify({policyVersion:version,termsVersion:version,ageBand:'adult',privacy:true,terms:true,acceptedAt:new Date().toISOString()}));
- }, {token:owner.token,version:LEGAL_VERSION});
+ }, {token:owner.token});
  await page.goto(origin);await page.locator('#chat-search').waitFor();await page.locator('#brand-splash').waitFor({state:'detached'});
  await check('空消息列表只保留一句提示，通过右上角加号开始聊天',async()=>{assert.equal(await page.locator('#conversation-list .empty-list-hint').textContent(),'点击右上角 ＋，开始聊天');assert.equal(await page.locator('#conversation-list button,#conversation-list h2,#conversation-list .first-conversation').count(),0);await page.locator('[data-action="open-actions"]').click();await page.locator('[role="menuitem"][data-action="find-friend"]').waitFor();await page.keyboard.press('Escape');});
  const request=await api('/friends/requests',owner,{userId:peer.user.id});await api(`/friends/requests/${request.id}/accept`,peer,{});const room=await api('/conversations/friend',owner,{userId:peer.user.id});

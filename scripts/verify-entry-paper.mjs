@@ -87,7 +87,7 @@ try{
     await failure.locator('#auth-submit').click();await failure.waitForFunction(()=>document.querySelector('#auth-error')?.textContent);
     assert.equal(await failure.locator('.auth-body').evaluate(el=>getComputedStyle(el).opacity),'1');assert.equal(await failure.locator('#chat-search').count(),0);await close(failure);
   });
-  await record('减少动态和关闭账号动画都不播放登录位移，启动层可按时退出',async()=>{
+  await record('减少动态抑制启动位移，登录动效跟随系统设置',async()=>{
     const page=await client({reducedMotion:'reduce'});await page.goto(origin);await finished(page);
     const frames=await page.evaluate(()=>window.entryFrames);assert.ok(frames.filter(f=>f.word).every(f=>f.travel===0&&f.shift===0));
     assert.ok(frames.find(f=>f.phase==='finished'&&f.at>100)?.at<1200);await close(page);
@@ -95,8 +95,8 @@ try{
     const disabled=await client({reducedMotion:'reduce'});await disabled.goto(origin);await finished(disabled);await disabled.emulateMedia({reducedMotion:'no-preference'});
     await disabled.getByLabel('账号',{exact:true}).fill('entry_motion');await disabled.getByLabel('密码',{exact:true}).fill('password123');
     await disabled.locator('#auth-submit').click();await disabled.locator('#chat-search').waitFor();
-    assert.equal(await disabled.locator('body').getAttribute('data-motion'),'off');
-    const observed=await disabled.evaluate(()=>window.entryFrames);assert.ok(!observed.some(f=>f.animations.some(a=>a.target==='auth-body')));await close(disabled);
+    assert.equal(await disabled.locator('body').getAttribute('data-motion'),'on');
+    const observed=await disabled.evaluate(()=>window.entryFrames);assert.ok(observed.some(f=>f.animations.some(a=>a.target==='auth-body')));await close(disabled);
   });
   await record('320px、键盘短屏与桌面均保持原图标比例并可进入表单',async()=>{
     for(const size of [{width:320,height:568},{width:390,height:420},{width:1280,height:800}]){
@@ -118,9 +118,9 @@ try{
     const page=await client();await page.goto(origin,{waitUntil:'domcontentloaded'});
     await page.evaluate(()=>dispatchEvent(new Event('pagehide')));await finished(page);
     await page.evaluate(()=>dispatchEvent(new Event('pageshow')));
-    await page.locator('[data-mode="register"]').click();assert.equal(await page.locator('.auth-heading').count(),0);
-    assert.ok(!(await page.locator('.auth-page').textContent()).includes('从一句你好开始'));await page.locator('.auth-back').click();
-    assert.equal(await page.locator('.auth-heading').textContent(),'你好，幸会。');assert.equal(await page.locator('#brand-splash').count(),0);await close(page);
+    await page.locator('[data-mode="register"]').click();assert.equal(await page.locator('.auth-heading').textContent(),'创建账号');
+    await page.locator('.auth-footer [data-mode="login"]').click();
+    assert.equal(await page.locator('.auth-heading').textContent(),'欢迎回来');assert.equal(await page.locator('#brand-splash').count(),0);await close(page);
   });
   await record('启动和登录没有未处理的 JavaScript 异常',async()=>assert.deepEqual(errors,[]));
 }catch(error){results.push({name:report.currentStep,passed:false,error:error.stack});console.error(error);process.exitCode=1;}

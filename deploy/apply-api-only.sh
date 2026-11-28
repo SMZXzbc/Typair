@@ -50,7 +50,7 @@ cat > deploy/Caddyfile <<'CADDY'
         }
     }
     # Public deployment serves the native app backend only.
-    @backend path /health /api/* /legal/privacy.html /legal/terms.html /legal/minors.html /legal/third-parties.html /legal/support.html
+    @backend path /health /api/*
     handle @backend {
         reverse_proxy app:4317
     }
@@ -72,8 +72,8 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 function request(path) {
     return new Promise((resolve, reject) => {
         const req = https.request({
-            hostname: 'caddy', port: 443, servername: 'api.typair.example',
-            headers: {Host: 'api.typair.example'}, path,
+            hostname: 'caddy', port: 443, servername: 'api.typair.cn',
+            headers: {Host: 'api.typair.cn'}, path,
             method: 'GET', rejectUnauthorized: true, agent: false
         }, res => {
             let body = '';
@@ -100,7 +100,6 @@ for (let attempt = 0; attempt < 10; attempt++) {
 if (lastError) throw lastError;
 for (const [path, expected] of [
     ['/api/health', 200], ['/health', 200], ['/api/events', 401],
-    ['/legal/privacy.html',200],['/legal/terms.html',200],['/legal/minors.html',200],['/legal/third-parties.html',200],['/legal/support.html',200],
     ['/', 404], ['/index.html', 404], ['/lab.html', 404],
     ['/app.js', 404], ['/api/../index.html', 404],
     ['/api/%2e%2e/index.html', 404]

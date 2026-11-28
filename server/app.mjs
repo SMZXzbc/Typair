@@ -19,10 +19,8 @@ import { createSentenceChallenge } from './sentence-challenge.mjs';
 import { deploymentConfig } from './deployment.mjs';
 import { createAccountSecurity } from './account-security.mjs';
 import { createHuaweiAccounts } from './huawei-accounts.mjs';
-import { createLegal } from './legal.mjs';
 import { startBackupRetention } from './backup-retention.mjs';
-import { createSafety } from './safety.mjs';
-import { createIdentityVerification } from './identity-verification.mjs';
+import { createBlocks } from './blocks.mjs';
 
 const scrypt = promisify(scryptCallback);
 export const VERSION = '0.2.30';
@@ -121,13 +119,12 @@ export async function createApp(options = {}) {
     catch (error) { db.exec('ROLLBACK'); throw error; }
   };
   const getUser = (id, viewer) => viewer ? social.userFor(id, viewer) : social.basicUser(id);
-  let rooms, roomChat, samePage, sentenceChallenge, accountSecurity, huaweiAccounts, safety, identity;
+  let rooms, roomChat, samePage, sentenceChallenge, accountSecurity, huaweiAccounts;
   const memberIds = id => rooms?.isRoom(id) ? rooms.members(id) : all('SELECT user_id FROM members WHERE conversation_id=?', id).map(x => x.user_id);
-  const communicationAllowed=(a,b)=> (safety?.allowed(a,b)??true) && identity?.verified(a)!==false && identity?.verified(b)!==false;
+  const communicationAllowed = (a, b) => !blocks.blocked(a, b);
   function requireCommunication(id,userId){
     requireConversation(id,userId);
-    safety?.requireActive(userId);
-    for(const other of memberIds(id))if(other!==userId){safety?.requirePair(userId,other);if(!communicationAllowed(userId,other))fail(403,'PEER_IDENTITY_REQUIRED','对方暂未完成通信身份核验');}
+    for (const other of memberIds(id)) if (other !== userId) blocks.requirePair(userId, other);
   }
   function requireConversation(id, userId) {
     if (rooms?.isRoom(id)) return rooms.requireRoom(id, userId);
@@ -152,7 +149,6 @@ export async function createApp(options = {}) {
     const communication=['message.created','draft.changed','chat.sticker-interaction','chat.live-reaction','paper.knock','chat.writing-style','challenge.changed'];
     if(communication.includes(type)){
       const sender=data.userId??data.message?.senderId;
-      if(!safety?.active(connection.userId)||identity?.verified(connection.userId)===false)return;
       if(sender && sender!==connection.userId && !communicationAllowed(sender,connection.userId))return;
     }
     if (connection.response.writableLength > 1024 * 1024) { connection.response.destroy(); return; }
@@ -169,7 +165,7 @@ export async function createApp(options = {}) {
     return message ? (rooms?.isRoom(row.conversation_id) ? roomChat : chat).enrich(row, message, viewerId ?? row.sender_id) : message;
   }
   function liveConnections(id, userId) {
-    return [...connections.values()].filter(c => (!id || c.conversationId === id) && c.view === 'live' && Date.now() - c.presenceAt <= presenceTtlMs && (!userId || c.userId === userId) && safety?.active(c.userId)!==false && identity?.verified(c.userId)!==false);
+    return [...connections.values()].filter(c => (!id || c.conversationId === id) && c.view === 'live' && Date.now() - c.presenceAt <= presenceTtlMs && (!userId || c.userId === userId));
   }
   function presenceFor(id, userId) {
     const ids = memberIds(id);
@@ -226,13 +222,10 @@ export async function createApp(options = {}) {
     const tokenHash = hashToken(match[1]);
     const session = query('SELECT * FROM sessions WHERE token_hash=? AND expires_at>?', tokenHash, Date.now());
     if (!session || accountSecurity?.closed(session.user_id)) fail(401, 'UNAUTHORIZED', '登录已失效，请重新登录');
-    legal?.requireConsent(request,session.user_id);
-    identity?.requireVerified(request,session.user_id);
-    safety?.requireRequest(request,session.user_id);
+    blocks.requireRequest(request,session.user_id);
     return { userId: session.user_id, tokenHash };
   }
-  function newSession(userId, request, consent) {
-    legal?.record(userId,consent);
+  function newSession(userId, request) {
     const token = randomBytes(32).toString('base64url');
     run('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)', hashToken(token), userId, Date.now() + SESSION_MS);
     accountSecurity.recordLogin(userId,hashToken(token),request);
@@ -269,7 +262,7 @@ export async function createApp(options = {}) {
     roomChat?.forget(id);
   }
   rooms = createPrivateRooms({ db, query, fail, readBody, ok, notifyUsers, clearRoom, messageOf, appearance: chat.appearance,
-    requirePair:(a,b)=>{safety?.requirePair(a,b);if(!communicationAllowed(a,b))fail(403,'PEER_IDENTITY_REQUIRED','对方暂不能开通通信');} }, options);
+    requirePair:(a,b)=>blocks.requirePair(a,b) }, options);
   roomChat = createChatFeatures({ ...rooms, ephemeral: true, fail, readBody, ok, headers,
     notifyUsers, requireConversation, memberIds, messageOf, authenticate, liveConnections, presenceFor, sendEvent });
   samePage = createSamePage({ db, query, all, run, fail, readBody, ok, requireConversation, memberIds,
@@ -280,40 +273,35 @@ export async function createApp(options = {}) {
       for (const connection of [...connections.values()]) if(connection.userId===userId){removeConnection(connection);connection.response.end();}
       for (const [key,state] of clientStates) if(!query('SELECT 1 FROM sessions WHERE token_hash=?',state.tokenHash)) clientStates.delete(key);
     };
-  const legal=createLegal({db,query,run,fail,readBody,ok,revoke:revokeAccount},{enforced:deployment.production||options.enforceCompliance===true});
   accountSecurity = createAccountSecurity({db,query,all,run,transaction,fail,readBody,ok,authenticate,
-    revoke:revokeAccount,changed: userId => social.notifyProfile(userId),huaweiStatus:id=>huaweiAccounts.status(id),onClose:id=>{identity?.remove(id);safety?.remove(id);sentenceChallenge.removeAccount(id);}});
+    revoke:revokeAccount,changed: userId => social.notifyProfile(userId),huaweiStatus:id=>huaweiAccounts.status(id),onClose:id=>{blocks.remove(id);sentenceChallenge.removeAccount(id);}});
   huaweiAccounts = createHuaweiAccounts({db,query,run,transaction,fail,readBody,ok,authenticate,newSession,
     revoke:revokeAccount,verifyPassword:accountSecurity.verifyPassword,isClosed:accountSecurity.closed},
     {clientId:(options.env??process.env).HUAWEI_ACCOUNT_CLIENT_ID,...options.huaweiAccount});
-  identity=createIdentityVerification({db,query,all,run,transaction,fail,readBody,ok,authenticate,revoke:revokeAccount},
-    {enforced:deployment.production||options.enforceIdentity===true,env:options.env??process.env,...options.identityVerification});
-  function refreshSafety({userId,targetUserId}={}){
-    const ids=new Set([userId,targetUserId].filter(Boolean));
-    if(!userId)for(const row of all("SELECT user_id FROM safety_accounts WHERE state<>'active'"))ids.add(row.user_id);
-    for(const id of ids)if(!safety.active(id))rooms.endForUser(id);
-    if(userId && targetUserId && safety.blocked(userId,targetUserId))rooms.endPair(userId,targetUserId);
-    sentenceChallenge.sweep();
-    push.cancelDisallowed();
-    for(const state of clientStates.values())for(const [conversationId,draft] of state.drafts){
-      const owner=[...connections.values()].find(c=>c.state===state)?.userId;
-      if(owner && (!safety.active(owner)||memberIds(conversationId).some(other=>other!==owner&&!communicationAllowed(owner,other))))draft.text=null;
-    }
-    for(const connection of connections.values()){
-      const id=connection.conversationId;
-      if(!safety.active(connection.userId) || identity.verified(connection.userId)===false || id&&memberIds(id).some(other=>other!==connection.userId&&!communicationAllowed(connection.userId,other))){
-        for(const draft of connection.state.drafts.values())draft.text=null;
-        if(id)for(const member of memberIds(id))sendEvent(connection,'draft.cleared',{conversationId:id,userId:member});
+  function refreshBlocks(userId, targetUserId, blocked) {
+    if (blocked) {
+      rooms.endPair(userId, targetUserId);
+      sentenceChallenge.sweep();
+      push.cancelDisallowed();
+      const samePair = id => {
+        const members = memberIds(id);
+        return members.includes(userId) && members.includes(targetUserId);
+      };
+      for (const state of clientStates.values()) {
+        for (const [id, draft] of state.drafts) if (samePair(id)) draft.text = null;
+      }
+      for (const connection of connections.values()) {
+        const id = connection.conversationId;
+        if (!id || !samePair(id)) continue;
+        for (const member of memberIds(id)) sendEvent(connection, 'draft.cleared', { conversationId: id, userId: member });
         leave(connection);
       }
     }
-    if(ids.size)notifyUsers([...ids],'safety.changed');
+    notifyUsers([userId], 'blocks.changed', { peerId: targetUserId, blocked });
+    notifyUsers([targetUserId], 'blocks.changed', { peerId: userId, blocked });
   }
-  safety=createSafety({db,fail,readBody,ok,getUser,requireConversation,memberIds,listState,requireCommunication,onChange:refreshSafety},options);
-  // Observe operator CLI changes from a second database connection without a restart.
-  let safetyDataVersion=query('PRAGMA data_version').data_version;
-  function syncSafety(){const value=query('PRAGMA data_version').data_version;if(value!==safetyDataVersion){safetyDataVersion=value;refreshSafety();}}
-  const safetyWatch=setInterval(syncSafety,250);safetyWatch.unref();
+  const blocks = createBlocks({ db, query, all, run, transaction, fail, readBody, ok, getUser,
+    authenticate, requireCommunication, onChange: refreshBlocks });
   function json(response, status, payload) {
     response.writeHead(status, { ...headers, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     response.end(JSON.stringify(payload));
@@ -437,15 +425,13 @@ export async function createApp(options = {}) {
     return false;
   }
   async function route(request, response) {
-    syncSafety();
     const url = new URL(request.url, 'http://localhost');
     const path = url.pathname;
     const method = request.method;
     if (deployment.production && request.headers.origin && request.headers.origin !== deployment.publicOrigin) fail(403, 'ORIGIN', '请求来源未授权');
     if (deployment.production && path !== '/health' && request.headers['x-forwarded-proto'] !== 'https') fail(426, 'HTTPS_REQUIRED', '请通过正式 HTTPS 地址连接');
     if (method === 'OPTIONS') { response.writeHead(204, headers); response.end(); return; }
-    if ((path === '/health' || path === '/api/health') && method === 'GET') return ok(response, { ok: true, name: 'chat-ing', version: VERSION, capabilities:{privateRooms:1,samePage:1,accountSecurity:1,sentenceChallenge:3,identityVerification:1} });
-    if(await legal.publicRoute(request,response,url))return;
+    if ((path === '/health' || path === '/api/health') && method === 'GET') return ok(response, { ok: true, name: 'chat-ing', version: VERSION, capabilities:{privateRooms:1,samePage:1,accountSecurity:1,sentenceChallenge:3,blocks:1} });
     if (!path.startsWith('/api/')) {
       if (method !== 'GET' && method !== 'HEAD') fail(405, 'METHOD', '不支持的请求方法');
       let decoded;
@@ -461,7 +447,6 @@ export async function createApp(options = {}) {
     }
     if (method === 'POST' && path === '/api/auth/register') {
       const body = await readBody(request);
-      legal.validate(body.consent);
       const username = textField(body.username, '账号', 3, 32).trim().toLowerCase();
       if (!/^[a-z0-9_.-]{3,32}$/.test(username)) fail(400, 'VALIDATION', '账号请使用 3–32 位字母、数字、点、下划线或短横线');
       const password = textField(body.password, '密码', 8, 128);
@@ -473,7 +458,7 @@ export async function createApp(options = {}) {
       if (query('SELECT id FROM users WHERE username=?', username)) fail(409, 'USERNAME_EXISTS', '这个账号已被使用');
       const id = randomUUID();
       run('INSERT INTO users(id,username,nickname,password_hash,password_salt,created_at) VALUES(?,?,?,?,?,?)', id, username, nickname, hash, salt, now());
-      return ok(response, newSession(id,request,body.consent), 201);
+      return ok(response, newSession(id,request), 201);
     }
     if (method === 'POST' && path === '/api/auth/login') {
       const body = await readBody(request);
@@ -491,13 +476,11 @@ export async function createApp(options = {}) {
       loginFailures.delete(throttleKey);
       const current = query('SELECT password_hash,password_salt FROM users WHERE id=?',user.id);
       if(accountSecurity.closed(user.id) || current.password_hash!==user.password_hash || current.password_salt!==user.password_salt) fail(401,'LOGIN_FAILED','账号或密码已更新，请重新登录');
-      return ok(response, newSession(user.id,request,body.consent));
+      return ok(response, newSession(user.id,request));
     }
     if(await huaweiAccounts.route(request,response,url))return;
     const auth = authenticate(request);
-    if(await legal.route(request,response,url,auth))return;
-    if(await identity.route(request,response,url,auth))return;
-    if(await safety.route(request,response,url,auth))return;
+    if(await blocks.route(request,response,url,auth))return;
     if (await push.route(request, response, url, auth) !== false) return;
     if (await accountSecurity.route(request,response,url,auth)) return;
     if (await samePage.route(request, response, url, auth.userId)) return;
@@ -552,7 +535,6 @@ export async function createApp(options = {}) {
       return ok(response, getUser(userId,userId));
     }
     if (method === 'GET' && path === '/api/bootstrap') {
-      if(!identity.verified(userId)||!safety.active(userId))return ok(response,{user:getUser(userId,userId),friends:[],requests:{incoming:[],outgoing:[]},conversations:[],conversationStates:[],summary:{},samePage:{preferences:{inviteAlerts:false,knocksEnabled:false,knockHaptics:false},incoming:[],outgoing:[]}});
       const friends = all('SELECT u.* FROM users u JOIN friendships f ON (f.low_id=u.id OR f.high_id=u.id) WHERE (f.low_id=? OR f.high_id=?) AND u.id<>? ORDER BY u.nickname', userId, userId, userId).map(u => getUser(u.id,userId));
       const incoming = all("SELECT * FROM friend_requests WHERE to_id=? AND status='pending' ORDER BY created_at DESC", userId).map(requestOf);
       const outgoing = all("SELECT * FROM friend_requests WHERE from_id=? AND status='pending' ORDER BY created_at DESC", userId).map(requestOf);
@@ -563,15 +545,15 @@ export async function createApp(options = {}) {
       const search = (url.searchParams.get('query') ?? '').trim();
       if (search.length > 64) fail(400, 'VALIDATION', '搜索内容过长');
       if (!search) return ok(response, []);
-      const pattern = `%${search.replace(/[!%_]/g, c => '!' + c)}%`;
-      return ok(response, all("SELECT * FROM users WHERE id<>? AND NOT EXISTS(SELECT 1 FROM closed_accounts a WHERE a.user_id=users.id) AND (username LIKE ? ESCAPE '!' OR nickname LIKE ? ESCAPE '!') ORDER BY username LIMIT 20", userId, pattern, pattern).map(u => getUser(u.id)));
+      const match = query('SELECT id FROM users WHERE username=? AND id<>? AND NOT EXISTS(SELECT 1 FROM closed_accounts a WHERE a.user_id=users.id)', search, userId);
+      return ok(response, match ? [getUser(match.id)] : []);
     }
     if (method === 'POST' && path === '/api/friends/requests') {
       const body = await readBody(request);
       const otherId = textField(body.userId, '用户标识', 1, 128);
       if (otherId === userId) fail(400, 'SELF', '不能添加自己为好友');
       if (!getUser(otherId) || accountSecurity.closed(otherId)) fail(404, 'USER_NOT_FOUND', '用户不存在');
-      safety.requirePair(userId,otherId);if(!communicationAllowed(userId,otherId))fail(403,'PEER_IDENTITY_REQUIRED','对方暂未完成通信身份核验');
+      blocks.requirePair(userId, otherId);
       const pair = pairKey(userId, otherId);
       if (query('SELECT 1 FROM friendships WHERE pair_key=?', pair)) fail(409, 'ALREADY_FRIENDS', '你们已经是好友了');
       let row = query("SELECT * FROM friend_requests WHERE pair_key=? AND status='pending'", pair);
@@ -589,7 +571,7 @@ export async function createApp(options = {}) {
       await readBody(request);
       const row = query('SELECT * FROM friend_requests WHERE id=? AND to_id=?', match[1], userId);
       if (!row) fail(404, 'NOT_FOUND', '好友申请不存在');
-      safety.requirePair(userId,row.from_id);if(!communicationAllowed(userId,row.from_id))fail(403,'PEER_IDENTITY_REQUIRED','对方暂未完成通信身份核验');
+      blocks.requirePair(userId, row.from_id);
       const desired = match[2] === 'accept' ? 'accepted' : 'rejected';
       if (row.status === desired) return ok(response, { ok: true });
       if (row.status !== 'pending') fail(409, 'REQUEST_HANDLED', '这条申请已经处理过了');
@@ -671,7 +653,7 @@ export async function createApp(options = {}) {
   server.requestTimeout = 30_000;
   const heartbeat = setInterval(() => {
     const time = Date.now();
-    syncSafety();safety.sweep();
+    blocks.sweep();
     samePage.sweep();
     sentenceChallenge.sweep();
     for (const connection of [...connections.values()]) {
@@ -691,14 +673,14 @@ export async function createApp(options = {}) {
   }, Math.min(1000, Math.max(20, Math.floor(presenceTtlMs / 2))));
   presenceSweep.unref();
   return {
-    server, db, push, safety,
+    server, db, push,
     async listen(port = Number(process.env.PORT ?? 4317), host = process.env.HOST ?? '0.0.0.0') {
       await new Promise((resolveListen, reject) => { server.once('error', reject); server.listen(port, host, () => { server.off('error', reject); resolveListen(); }); });
       return server.address();
     },
     async close() {
       if (closed) return;
-      closed = true; stopBackupRetention(); clearInterval(heartbeat); clearInterval(presenceSweep);clearInterval(safetyWatch);
+      closed = true; stopBackupRetention(); clearInterval(heartbeat); clearInterval(presenceSweep);
       for (const connection of connections.values()) connection.response.end();
       connections.clear(); clientStates.clear();
       if (server.listening) await new Promise(resolveClose => { server.close(resolveClose); server.closeIdleConnections(); });

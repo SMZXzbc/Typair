@@ -4,6 +4,8 @@ import { createChatCalendar } from './chat-calendar.mjs';
 
 const parse = (s, fallback = {}) => { try { return JSON.parse(s); } catch { return fallback; } };
 const visibilityKeys = ['gender', 'age', 'school', 'region', 'occupation', 'bio', 'interests', 'chatPreferences', 'status', 'topics', 'cover', 'online'];
+const MAX_INTERESTS = 5;
+const MAX_CHAT_PREFERENCES = 60;
 const defaultDisplay = () => ({ gender: true, age: true, school: false, region: false, occupation: false, interests: true });
 const defaultProfile = () => ({ presenceMode: 'online', avatarMediaId: '', coverMediaId: '', gender: '', birthday: '', age: null, school: '', region: '', occupation: '', display: defaultDisplay(), bio: '', interests: [], chatPreferences: '', status: { text: '', availability: 'available', expiresAt: null }, visibility: Object.fromEntries(visibilityKeys.map(k => [k, 'friends'])), topics: [] });
 // Calendar dates stay in China standard time; full birthdays are owner-only.
@@ -128,8 +130,20 @@ export function createProfiles(ctx) {
         if (value) data.age = birthdayAge(value, today);
         else if (previous.birthday) data.age = null;
       }
-      for (const [key, label, max] of [['bio', '个性签名', 200], ['chatPreferences', '聊天偏好', 500], ['school', '学校', 80], ['region', '地区', 80], ['occupation', '职业', 40]]) if (body[key] !== undefined) data[key] = checkText(body[key], label, max);
-      if (body.interests !== undefined) data.interests = stringArray(body.interests, '兴趣标签', 12).map(s => checkText(s, '兴趣标签', 20, true));
+      for (const [key, label, max] of [['bio', '个性签名', 200], ['school', '学校', 80], ['region', '地区', 80], ['occupation', '职业', 40]]) if (body[key] !== undefined) data[key] = checkText(body[key], label, max);
+      if (body.chatPreferences !== undefined && body.chatPreferences !== previous.chatPreferences) {
+        if (typeof body.chatPreferences !== 'string' || body.chatPreferences.length > MAX_CHAT_PREFERENCES) fail(400, 'VALIDATION', `聊天偏好最多填写 ${MAX_CHAT_PREFERENCES} 字`);
+        data.chatPreferences = body.chatPreferences;
+      }
+      if (body.interests !== undefined) {
+        const interests = body.interests;
+        const unchanged = Array.isArray(interests) && interests.length === previous.interests.length &&
+          interests.every((item, index) => item === previous.interests[index]);
+        if (!unchanged) {
+          if (Array.isArray(interests) && interests.length > MAX_INTERESTS) fail(400, 'VALIDATION', `最多填写 ${MAX_INTERESTS} 个爱好`);
+          data.interests = stringArray(interests, '爱好', MAX_INTERESTS).map(item => checkText(item, '爱好标签', 20, true));
+        }
+      }
       if (body.display !== undefined) {
         if (!body.display || typeof body.display !== 'object' || Array.isArray(body.display)) fail(400, 'VALIDATION', '标签展示设置无效');
         data.display = { ...previous.display };

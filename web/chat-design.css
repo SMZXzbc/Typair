@@ -8,6 +8,7 @@
 .chat-centered .chat-header-actions{grid-column:3;grid-row:1;display:flex;justify-content:flex-end}
 .chat-centered .chat-header-actions .icon-btn{width:44px;height:44px;margin:0;background:transparent;color:#55536d}
 .chat-centered .chat-header-actions .icon-btn svg{width:23px;height:23px}
+.chat-centered .chat-interaction-settings{grid-column:1;grid-row:1;justify-self:start;width:44px;height:44px;margin:0}
 .chat-header-spacer{grid-column:1;grid-row:1;pointer-events:none}
 .chat-live,.history-page{touch-action:pan-y}
 .chat-peer-scroll,.chat-live .live-text,.history-scroll,#history-surface{touch-action:pan-y}

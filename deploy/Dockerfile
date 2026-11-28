@@ -7,7 +7,6 @@ COPY server ./server
 COPY web ./web
 COPY scripts/backup-data.mjs ./scripts/backup-data.mjs
 COPY scripts/check-release-public.mjs scripts/configure-service.mjs ./scripts/
-COPY scripts/safety-admin.mjs ./scripts/safety-admin.mjs
 RUN mkdir -p /app/data && chown -R node:node /app/data
 USER node
 EXPOSE 4317

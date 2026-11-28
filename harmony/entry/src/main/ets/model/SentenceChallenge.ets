@@ -13,6 +13,7 @@ export interface SentenceGame {
   revision: number;
   last: SentenceMove | null;
   replay?: boolean;
+  replacesActiveGame?: boolean;
 }
 
 export interface SentenceChallengeResult { game: SentenceGame | null; completed?: number; workCount?: number; total?: number; }

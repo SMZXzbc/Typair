@@ -51,7 +51,8 @@ export function createSentenceChallenge({ db, query, run, transaction, isRoom, a
       game: game ? {
         id: game.id, status: game.status, text: game.text, level:game.level, revision: game.revision, last: game.last,
         invited: game.status === 'pending' && game.to === user, myTurn: game.turn === user,
-        ...(game.replay ? {replay:true} : {})
+        ...(game.replay ? {replay:true} : {}),
+        ...(game.status === 'pending' && course.game?.status === 'playing' ? {replacesActiveGame:true} : {})
       } : null
     };
   }
@@ -74,6 +75,11 @@ export function createSentenceChallenge({ db, query, run, transaction, isRoom, a
     return { level, seed, text:seed, from, to, turn:from, moves:[], status, revision:0, id:randomUUID(), last:null };
   }
 
+  function storeInvite(id, game) {
+    invites.set(id,{...game, expiresAt:Date.now()+120_000});
+    return game;
+  }
+
   function mutate(id, user, peer, body) {
     const course = load(id), invite = invites.get(id);
     let game = !removeExpired(id,invite) && invite || course.game;
@@ -81,19 +87,19 @@ export function createSentenceChallenge({ db, query, run, transaction, isRoom, a
     const next = action === 'next' || action === 'start' && game?.status === 'won';
     if (action === 'start' && !next) {
       if (game) fail(409,'CHALLENGE_EXISTS','本页已有一局扩写');
-      game = createGame(completedLevels(course)+1,user,peer,'pending');
-      invites.set(id,{...game, expiresAt:Date.now()+120_000});
+      game = storeInvite(id,createGame(completedLevels(course)+1,user,peer,'pending'));
     } else {
       if (!game || (action !== 'start' && (body.id !== game.id || body.revision !== game.revision))) {
         fail(409,'CHALLENGE_CHANGED','这局扩写已更新，请再试一次');
       }
       if (action === 'replay') {
-        if (game.status !== 'won') fail(409,'CHALLENGE_IN_PROGRESS','本局结束后就可以邀请重玩');
+        if (game.status === 'pending') fail(409,'CHALLENGE_EXISTS','正在等待邀请结果');
         if (!Number.isInteger(body.level) || !course.works.some(work => work.level === body.level)) {
           fail(409,'CHALLENGE_LOCKED','可以重玩已经通关的关卡');
         }
-        game = {...createGame(body.level,user,peer,'pending'), replay:true};
-        invites.set(id,{...game, expiresAt:Date.now()+120_000});
+        game = storeInvite(id,{...createGame(body.level,user,peer,'pending'), replay:true});
+      } else if (next && game.replay && (game.status === 'playing' || game.status === 'won')) {
+        game = storeInvite(id,createGame(completedLevels(course)+1,user,peer,'pending'));
       } else if (next && game.status === 'won') {
         game = createGame(completedLevels(course)+1,peer,user,'playing');
         course.game = game;

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { mkdir,writeFile } from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {createApp} from '../server/app.mjs';
-import {LEGAL_VERSION} from '../server/legal.mjs';
 import {browserRuntime} from './browser-runtime.mjs';
 
 const output=resolve(process.env.CHAT_ING_QA_ARTIFACTS_DIR || 'artifacts/continuous-send/browser');await mkdir(output,{recursive:true});
@@ -17,15 +16,13 @@ try{
   const aa=await api('/auth/register',null,{username:'continuous_a',password:'password123'},201),bb=await api('/auth/register',null,{username:'continuous_b',password:'password123'},201);
   const request=await api('/friends/requests',aa,{userId:bb.user.id});await api('/friends/requests/'+request.id+'/accept',bb,{});conversation=await api('/conversations/friend',aa,{userId:bb.user.id});
   const runtime=browserRuntime();browser=await runtime.chromium.launch({executablePath:runtime.executablePath,headless:true});
-  const consent = {policyVersion:LEGAL_VERSION,termsVersion:LEGAL_VERSION,ageBand:'adult',privacy:true,terms:true,acceptedAt:new Date().toISOString()};
   async function client(account) {
     const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,locale:'zh-CN'});
     const page=await context.newPage();
     page.setDefaultTimeout(9000);page.on('pageerror',error=>errors.push(error.message));
-    await page.addInitScript(({token,consent})=>{
+    await page.addInitScript(({token})=>{
       sessionStorage.setItem('chat-ing:single:token',token);
-      localStorage.setItem('typair:legal-consent',JSON.stringify(consent));
-    },{token:account.token,consent});
+    },{token:account.token});
     await page.goto(origin);await page.locator('#brand-splash').waitFor({state:'detached'});
     await page.locator('[data-action="open-conversation"][data-id="'+conversation.id+'"]').click();
     await input(page).waitFor();

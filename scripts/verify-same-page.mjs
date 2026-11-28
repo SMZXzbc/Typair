@@ -3,7 +3,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {createApp} from '../server/app.mjs';
 import {browserRuntime} from './browser-runtime.mjs';
-import {chatNavigate,seedChatSession} from './chat-navigation-qa.mjs';
+import {seedChatSession} from './chat-navigation-qa.mjs';
 const output=resolve(process.env.CHAT_ING_QA_ARTIFACTS_DIR || 'artifacts/same-page/20261018/browser');await mkdir(output,{recursive:true});
 const results=[],errors=[],contexts=[];let app,browser,origin,frameSample;
 async function check(name,fn){await fn();results.push({name,passed:true});console.log('PASS '+name);}
@@ -13,14 +13,10 @@ async function client(account){const context=await browser.newContext({viewport:
   await page.goto(origin);await page.locator('#brand-splash').waitFor({state:'detached'});await page.locator('#chat-search').waitFor();await page.locator('[data-connection-label][data-connected="true"]').waitFor();return page;}
 async function open(page,id){await page.locator(`[data-action="open-conversation"][data-id="${id}"]`).click();await page.locator('#draft-input').waitFor();}
 async function openInbox(page){
-  const inbox=page.locator('.settings-detail-header').getByRole('button',{name:'查看同页邀请'});
-  if(!await inbox.count()){
-    await page.locator('[data-tab="settings"]').click();
-    await page.locator('[data-action="settings-section"][data-section="stars"]').click();
-  }
-  const settings=page.locator('.settings-detail[data-settings-section="stars"]');
+  await page.getByRole('button',{name:'互动设置',exact:true}).click();
+  const settings=page.locator('.same-page-sheet .same-page-settings');
+  await settings.waitFor();
   assert.deepEqual(await settings.locator('.settings-row').allTextContents(),['同页邀请提醒','接收和发送星光','星光触感']);
-  await inbox.click();
 }
 async function photo(page,name){await page.screenshot({path:resolve(output,name+'.png'),fullPage:true});}
 async function ready(page){await page.waitForFunction(()=>document.querySelector('#presence')?.classList.contains('together'));}
@@ -63,7 +59,6 @@ try{
     assert.equal((await api('/same-page',third)).outgoing.find(item=>item.id===invite.id).status,'pending');
   });
   await check('关闭邀请提醒后不弹出，仍可从邀请列表查看，轻敲开关跨端生效',async()=>{
-    await chatNavigate(b,'back-home');
     await openInbox(b);
     await b.locator('.same-page-sheet [data-key="inviteAlerts"]').click();await b.locator('.same-page-sheet [data-key="inviteAlerts"][aria-checked="false"]').waitFor();
     await b.locator('.same-page-sheet [data-key="knocksEnabled"]').click();await b.locator('.same-page-sheet [data-key="knocksEnabled"][aria-checked="false"]').waitFor();
@@ -73,7 +68,7 @@ try{
     await b.waitForFunction(async()=>{const token=sessionStorage.getItem('chat-ing:single:token');const value=await fetch('/api/same-page',{headers:{Authorization:'Bearer '+token}}).then(r=>r.json());return value.data.incoming.length===1;});
     assert.equal(await b.locator('.same-page-banner').count(),0);
     await openInbox(b);await b.locator('.same-page-sheet .same-page-card').waitFor();await b.locator('.same-page-sheet [data-same-page="close"]').click();
-    await b.getByRole('button',{name:'返回设置',exact:true}).click();await b.locator('[data-tab="chats"]').click();await open(b,conversation.id);await ready(b);
+    await ready(b);
     assert.equal(await b.locator('#draft-input').inputValue(),'我在听，你慢慢说');
     await b.evaluate(()=>{window.guestDraft=document.querySelector('#draft-input');});
   });

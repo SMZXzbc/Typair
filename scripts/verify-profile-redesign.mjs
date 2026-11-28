@@ -3,7 +3,6 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import sharp from 'sharp';
 import { createApp } from '../server/app.mjs';
-import { LEGAL_VERSION } from '../server/legal.mjs';
 import { browserRuntime } from './browser-runtime.mjs';
 import { createQaReport, flushBrowserTasks } from './qa-harness.mjs';
 import { editProfileFields } from './profile-qa.mjs';
@@ -39,8 +38,7 @@ try {
   page=await context.newPage(); page.setDefaultTimeout(10000); page.on('pageerror',error=>errors.push(error.message));
   await page.addInitScript(({token, version})=>{
     sessionStorage.setItem('chat-ing:single:token',token);
-    localStorage.setItem('typair:legal-consent',JSON.stringify({policyVersion:version,termsVersion:version,ageBand:'adult',privacy:true,terms:true,acceptedAt:new Date().toISOString()}));
-  },{token:owner.token,version:LEGAL_VERSION});
+  },{token:owner.token});
   await page.goto(origin); await page.locator('#brand-splash').waitFor({state:'detached'}); await page.locator('.my-identity').waitFor(); await ownProfile();
   await record('编辑主页位于右上角，封面铺满资料区域并提供直接预览入口',async()=>{
     const hero=await page.locator('.profile-hero').boundingBox(), button=await social('edit-profile').boundingBox(), cover=await page.locator('.profile-cover').boundingBox();
@@ -98,13 +96,27 @@ try {
     assert.deepEqual(await page.locator('.edit-profile-row-copy strong').allTextContents(),['基本资料','学校与职业','爱好与聊天偏好','展示设置']);
     await editProfileFields(page,'identity',{nickname:'小曾同学',bio:'把平凡的日子，过成喜欢的样子。\n慢慢聊，也慢慢记录。'});
     await editProfileFields(page,'schoolWork',{school:'北京邮电大学',occupation:'学生'});
-    await editProfileFields(page,'interests',{interests:'音乐，摄影，散步',chatPreferences:'可以慢慢聊'});
+    await field('interests').click();
+    const hobbies = page.locator('[name="interests"]');
+    const preferences = page.locator('[name="chatPreferences"]');
+    const accepted = '音乐，摄影，散步，阅读，旅行';
+    await hobbies.fill(accepted + '，绘画');
+    await page.locator('.profile-field-save').click();
+    await page.getByRole('alert').filter({hasText:'最多填写 5 个爱好'}).waitFor();
+    await hobbies.fill(accepted);
+    await preferences.pressSequentially('慢'.repeat(61));
+    assert.equal((await preferences.inputValue()).length, 60);
+    assert.equal(await page.locator('#profile-chat-preferences-count').textContent(), '60 / 60 字');
+    await page.locator('.profile-field-save').click();
+    await overview();
     await editProfileFields(page,'basics',{gender:'女',birthday:'2004-11-02',region:'北京'});
     assert.match(await field('basics').innerText(),/女 · 2004-11-02 · 北京/);
     assert.match(await field('schoolWork').innerText(),/北京邮电大学 · 学生/);
     const profile=await api(`/social/profiles/${owner.user.id}`,owner);
     assert.equal(profile.birthday,'2004-11-02');
     assert.equal(profile.display.age,false);
+    assert.equal(profile.interests.length, 5);
+    assert.equal(profile.chatPreferences, '慢'.repeat(60));
     await editProfileFields(page,'privacy',{display_age:true,display_school:true,display_occupation:true});
     await shot('02-edit-profile'); await checkWidth();
   });

@@ -13,8 +13,6 @@
     "test:ui": "node scripts/verify-mobile.mjs",
     "test:experience": "node scripts/verify-mobile.mjs",
     "test:native": "node --test harmony/tests/*.test.mjs",
-    "build:legal": "node scripts/build-legal.mjs",
-    "test:privacy": "node scripts/verify-privacy-release.mjs",
     "test:branding": "node scripts/verify-branding.mjs",
     "test:auth": "node scripts/verify-auth.mjs",
     "test:home-profile": "node scripts/verify-home-profile.mjs",
@@ -44,7 +42,7 @@
     "test:same-page": "node scripts/verify-same-page.mjs",
     "test:paper-stars": "node scripts/verify-paper-stars.mjs",
     "test:deployment": "node --test --test-isolation=none tests/deployment.test.mjs",
-    "test:safety": "node --test tests/safety.test.mjs tests/identity-verification.test.mjs",
+    "test:safety": "node --test tests/safety.test.mjs",
     "check:release": "node scripts/verify-release-readiness.mjs"
   },
   "dependencies": {

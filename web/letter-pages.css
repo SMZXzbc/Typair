@@ -75,20 +75,26 @@
 .settings-page .settings-row > svg { width: 15px; height: 15px; color: var(--paper-muted); }
 .settings-page .settings-category { min-height: 55px; font-size: 15px; }
 .settings-page .settings-category > svg:first-child { width: 18px; height: 18px; flex: none; color: var(--paper-purple); }
-.settings-page .settings-category:last-child { border-bottom-color: transparent; }
+.device .settings-categories { display: flex; flex-direction: column; }
+.settings-page .settings-category:has(+ .settings-about) { border-bottom-color: transparent; }
+.settings-page .settings-about { align-self: flex-start; min-height: 44px; margin-top: auto; padding: 0; background: transparent; color: var(--paper-muted); font-size: 13px; }
+.settings-page select { max-width: 45%; padding: 6px; border: 1px solid var(--paper-line); border-radius: 8px; background: var(--paper); color: var(--paper-ink); font: inherit; }
 .settings-current-status { font-size: 13px; color: var(--paper-muted); }
 .settings-current-status[data-mode=online] { color: #467461; }
 .device .settings-detail-header { gap: 6px; justify-content: flex-start; min-height: 72px; padding: 10px max(8px, calc(var(--letter-gutter) - 8px)); color: var(--paper-ink); }
 .settings-detail-header .icon-btn { width: 44px; height: 44px; color: var(--paper-purple); }
 .settings-detail-header h1 { flex: 1; margin: 0; font-size: 21px; font-weight: 600; }
-.settings-page .settings-link:not(:has(svg))::after, .settings-page [data-safety]::after { content: ''; flex: none; width: 6px; height: 6px; margin-inline: auto 5px; border-right: 1px solid var(--paper-muted); border-top: 1px solid var(--paper-muted); transform: rotate(45deg); }
+.settings-page .settings-link:not(:has(svg))::after { content: ''; flex: none; width: 6px; height: 6px; margin-inline: auto 5px; border-right: 1px solid var(--paper-muted); border-top: 1px solid var(--paper-muted); transform: rotate(45deg); }
 .settings-page .settings-logout { color: var(--paper-danger, #9c4658); }
 /* The chosen cover flows behind the identity; the calendar keeps its paper. */
 .device .profile-hub.profile-page { background: var(--paper); scrollbar-width: none; }
 .device .profile-hub.profile-page::-webkit-scrollbar { display: none; }
-.device .profile-hero { width: 100%; min-width: 0; min-height: 400px; aspect-ratio: 4 / 3; overflow: hidden; isolation: isolate; background: #342e38; color: #fff; padding-bottom: 22px; }
+.device .profile-hero { display: grid; grid-template: "cover" auto / minmax(0, 1fr); width: 100%; min-width: 0; min-height: 400px; overflow: hidden; isolation: isolate; background: #342e38; color: #fff; }
+.device .profile-hero::before { content: ""; grid-area: cover; align-self: start; width: 100%; aspect-ratio: 4 / 3; pointer-events: none; }
+.device .profile-hero-content { grid-area: cover; min-width: 0; padding-bottom: 22px; pointer-events: none; }
 .device .profile-hero:after { display: none; }
 .device .profile-cover-tools { position: relative; inset: auto; padding: 8px 14px 7px; min-height: 62px; align-items: center; }
+.device .profile-cover-tools button { pointer-events: auto; }
 .device .profile-cover-tools > div { gap: 2px; }
 .device .profile-close, .device .profile-more-button { width: 44px; height: 44px; min-height: 44px; border: 0; color: #fff; background: #ffffff14; backdrop-filter: blur(10px); }
 .device .profile-edit-button { min-height: 38px; padding: 7px 14px; color: #fff; border: 1px solid #ffffff28; border-radius: 22px; background: #ffffff20; backdrop-filter: blur(10px); font-size: 13px; }
@@ -109,7 +115,7 @@
 .device .profile-hub .profile-bio:before { display: none; }
 .device .profile-hub .profile-bio-placeholder { margin: 17px 0 12px; color: #ffffffb0; font-size: 13px; }
 .device .profile-hub .profile-facts, .device .profile-hub .interest-tags { gap: 0; margin: 7px 0 0; }
-.device .profile-hub .profile-facts span, .device .profile-hub .interest-tags span { padding: 3px 10px; margin: 0 7px 6px 0; border: 0; border-radius: 16px; background: #ffffff1a; color: #ffffffe0; font-size: 12px; line-height: 1.9; }
+.device .profile-hub .profile-facts span, .device .profile-hub .interest-tags span { max-width: calc(100% - 7px); padding: 3px 10px; margin: 0 7px 6px 0; border: 0; border-radius: 16px; background: #ffffff1a; color: #ffffffe0; font-size: 12px; line-height: 1.9; }
 .device .profile-facts span:not(:last-child):after, .device .interest-tags span:not(:last-child):after { content: none; }
 .device .profile-hub .profile-preferences { margin: 12px 0 0; padding: 0; font-size: 12px; color: #ffffffe0; }
 .device .profile-hub .profile-preferences strong { color: #ffffffad; font-size: 11px; }

@@ -11,7 +11,6 @@ import { chat } from '../model/ChatStore';
 import { social } from '../model/SocialStore';
 import { startup } from '../model/StartupState';
 import { appKeyboard } from '../model/KeyboardState';
-import { legal } from '../model/LegalStore';
 
 interface PushNoticeData { typairNotice: boolean; conversationId: string; noticeUserId: string; messageId: string; }
 interface PushClickAction { data?: PushNoticeData; }
@@ -30,11 +29,12 @@ export default class EntryAbility extends UIAbility {
     chat.huaweiAuthorizer = new HuaweiAccountDevice(this.context);
     chat.notifier = new FriendNotifications(this.context, (): boolean => chat.isActive() && chat.notificationsEnabled && chat.presenceMode() === 'online');
     chat.cloudPush = new CloudPush(new HuaweiPushDevice(this.context));
-    chat.onPrivacyReady=()=>{this.startPushListeners();};
+    this.startPushListeners();
     this.handleNotice(want);
   }
   private startPushListeners():void{
-    if(this.pushListening || !legal.accepted){return;}this.pushListening=true;
+    if (this.pushListening) { return; }
+    this.pushListening = true;
     // These callbacks require newer system APIs; permission/token acquisition is
     // deferred until the user enables friend notifications.
     try { pushService.on('tokenUpdate', this, this.tokenUpdated); } catch (_) {}
@@ -44,7 +44,7 @@ export default class EntryAbility extends UIAbility {
         try {
           const data = (JSON.parse(payload.data) as PushMessageData).notification?.clickAction?.data;
           if (data?.typairNotice === true && typeof data.conversationId === 'string' && typeof data.noticeUserId === 'string' && typeof data.messageId === 'string') {
-            if(legal.accepted){chat.receiveCloudNotice(data.conversationId, data.noticeUserId, data.messageId);}
+            chat.receiveCloudNotice(data.conversationId, data.noticeUserId, data.messageId);
           }
         } catch (_) {}
       });

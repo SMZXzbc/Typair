@@ -70,7 +70,7 @@ export function createHuaweiAccounts(ctx,options={}) {
     if(purpose==='reset'&&(typeof body.username!=='string'||!/^[A-Za-z0-9_.-]{3,32}$/.test(body.username)||typeof body.newPassword!=='string'||body.newPassword.length<8||body.newPassword.length>128))fail(400,'VALIDATION','请输入正确的 Typair ID 和 8–128 位新密码');
     const subject=await proof(request,body,purpose),binding=query('SELECT * FROM huawei_bindings WHERE subject_hash=?',subject);
     if(!binding||isClosed(binding.user_id))fail(403,'HUAWEI_NOT_BOUND','此华为账号尚未绑定 Typair，请先使用账号密码登录并绑定');
-    if(purpose==='login'){ok(response,newSession(binding.user_id,request,body.consent));return true;}
+    if(purpose==='login'){ok(response,newSession(binding.user_id,request));return true;}
     const before=query('SELECT username,password_hash,password_salt FROM users WHERE id=?',binding.user_id);
     if(before.username.toLowerCase()!==body.username.toLowerCase())fail(403,'HUAWEI_ACCOUNT_MISMATCH','华为账号与要找回的 Typair 账号不匹配');
     const salt=randomBytes(16).toString('hex'),passwordHash=(await scrypt(body.newPassword,salt,64)).toString('hex');

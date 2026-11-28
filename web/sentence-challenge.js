@@ -39,6 +39,7 @@ export class SentenceChallenge {
     this.worksError = '';
     this.gap = 0;
     this.draft = this.error = '';
+    this.suspendedDraft = null;
   }
 
   joinReminderHTML(icon) {
@@ -148,6 +149,7 @@ export class SentenceChallenge {
     return `<section id="challenge-own" class="writing-panel self-panel challenge-panel" aria-label="扩写写字区" hidden>
       <div class="panel-head"><span id="challenge-own-label">我</span><span id="challenge-status" role="status"></span></div>
       <textarea id="challenge-input" aria-label="扩写内容" placeholder="接着写…" rows="2" maxlength="8"></textarea><p id="challenge-error" role="alert"></p>
+      <p id="challenge-replay-warning" class="challenge-replay-note" hidden>接受后，当前这局扩写的进度将被清除。</p>
       <div class="challenge-compose-actions">
         <button type="button" data-challenge-action="decline">取消邀请</button>
         <button type="button" data-challenge-action="current-work">查看作品</button>
@@ -208,8 +210,19 @@ export class SentenceChallenge {
     this.workCount = count;
     this.replaySupported = workCount !== undefined;
     if (game?.id !== this.game?.id) {
-      this.gap = 0;
-      this.draft = this.error = '';
+      if (game?.replacesActiveGame && this.game?.status === 'playing') {
+        this.suspendedDraft = { id:this.game.id, revision:this.game.revision, text:this.draft, gap:this.gap };
+      }
+      const saved = this.suspendedDraft;
+      if (saved && game?.id === saved.id && game.revision === saved.revision) {
+        this.gap = saved.gap;
+        this.draft = saved.text;
+      } else {
+        this.gap = game?.last ? game.last.at + game.last.size : 0;
+        this.draft = '';
+      }
+      if (!game?.replacesActiveGame) this.suspendedDraft = null;
+      this.error = '';
     } else if (game?.revision > this.game?.revision && game.last) {
       this.gap = game.last.at + game.last.size;
     }
@@ -277,7 +290,8 @@ export class SentenceChallenge {
     select('#challenge-peer progress').hidden = browsing;
     select('#challenge-sentence').hidden = browsing;
     select('#challenge-arrows').hidden = browsing || !mine;
-    const status = won ? this.completed === this.total && !game.replay ? '50 关全部通关' : '通关成功' : pending ? invited ? game.replay ? '对方邀请你重玩本关' : '对方邀请你一起扩写' : '等待对方接受' : !together ? '等对方回到同页' : !game ? '准备开始' : mine ? '轮到你' : '轮到对方';
+    const invitation = game?.replay ? '对方邀请你重玩本关' : `对方邀请你一起扩写第 ${game?.level} 关`;
+    const status = won ? this.completed === this.total && !game.replay ? '50 关全部通关' : '通关成功' : pending ? invited ? invitation : '等待对方接受' : !together ? '等对方回到同页' : !game ? '准备开始' : mine ? '轮到你' : '轮到对方';
     select('#challenge-chat-turn').textContent = chatting ? status : '';
     if (chatting) this.drawChat(select('#challenge-chat-messages'));
     if (browsing) { this.drawLibrary(library); return; }
@@ -315,6 +329,7 @@ export class SentenceChallenge {
     input.readOnly = !mine || !together || this.busy;
     if (input.value !== this.draft) input.value = this.draft;
     select('#challenge-error').textContent = this.error;
+    select('#challenge-replay-warning').hidden = !invited || !game.replacesActiveGame;
     const decline = select('[data-challenge-action="decline"]');
     decline.hidden = !pending;
     decline.textContent = invited ? '暂不参加' : '取消邀请';
@@ -323,7 +338,7 @@ export class SentenceChallenge {
     select('[data-challenge-action="current-work"]').hidden = !won || this.total < 2;
     submit.hidden = pending && !invited || won && this.completed === this.total;
     submit.dataset.challengeAction = invited ? 'accept' : won ? 'next' : playing ? 'turn' : 'start';
-    submit.textContent = invited ? '接受' : won ? '下一关' : playing ? '补上' : '开始';
+    submit.textContent = invited ? '接受' : won ? (game.replay ? '邀请进入下一关' : '下一关') : playing ? '补上' : '开始';
     submit.disabled = this.busy || !together || (playing && (!mine || !this.draft.trim()));
   }
 
@@ -343,16 +358,29 @@ export class SentenceChallenge {
     log.scrollTop = log.scrollHeight;
   }
 
+  canAdvance() {
+    return this.game?.status === 'won' || (this.game?.status === 'playing' && this.game.replay === true);
+  }
+
   drawLibrary(library) {
-    const replayAvailable = this.game?.status === 'won' && this.state.bothPresent && this.state.connected && !this.busy;
-    const key = [this.view,this.completed,this.worksSerial,this.worksLoading,this.workLevel,this.selectedWork,this.worksError,this.replaySupported,replayAvailable,this.game?.status,this.error].join(':');
+    const status = this.game?.status;
+    const together = this.state.bothPresent && this.state.connected;
+    const replayAvailable = (status === 'playing' || status === 'won') && together && !this.busy;
+    const help = this.error || (status === 'pending' ? '正在等待邀请结果。' : !together ? '等对方回到同页就可以邀请。' : status === 'playing' ? '对方接受后，当前关卡的未通关进度将被清除。' : '');
+    const switching = this.canAdvance() && this.completed < this.total;
+    const switchBlocked = switching && (!together || this.busy);
+    const switchNote = switching && !together ? (this.game.replay ? '等对方回到同页后，就可以邀请进入下一关。' : '等对方回到同页后，就可以切换关卡。') : '';
+    const key = (this.view === 'levels'
+      ? [this.view,this.total,this.completed,switchBlocked,switchNote]
+      : [this.view,this.worksSerial,this.worksLoading,this.workLevel,this.selectedWork,this.worksError,this.replaySupported,replayAvailable,help]).join(':');
     if (library.dataset.key === key) return;
     library.dataset.key = key;
     if (this.view === 'levels') {
-      library.innerHTML = `<div class="challenge-grid">${Array.from({length:this.total},(_,index) => {
+      library.innerHTML = `${switchNote ? `<p class="challenge-replay-note" role="status">${switchNote}</p>` : ''}<div class="challenge-grid">${Array.from({length:this.total},(_,index) => {
         const level = index + 1;
         const passed = level <= this.completed, locked = level > this.completed+1;
-        return `<button type="button" data-challenge-action="select-level" data-level="${level}" ${locked?'disabled':''} class="${passed?'passed':locked?'':'current'}" aria-label="第 ${level} 关${passed?'，已通关':locked?'，未解锁':''}">${String(level).padStart(2,'0')}${passed?'<small>已通关</small>':locked?'':'<small>可玩</small>'}</button>`;
+        const disabled = locked || (!passed && switchBlocked);
+        return `<button type="button" data-challenge-action="select-level" data-level="${level}" ${disabled?'disabled':''} class="${passed?'passed':locked?'':'current'}" aria-label="第 ${level} 关${passed?'，已通关':locked?'，未解锁':''}">${String(level).padStart(2,'0')}${passed?'<small>已通关</small>':locked?'':'<small>可玩</small>'}</button>`;
       }).join('')}</div>`;
       return;
     }
@@ -366,7 +394,6 @@ export class SentenceChallenge {
       button.textContent = `邀请重玩第 ${this.workLevel} 关`;
       button.disabled = !replayAvailable;
       library.append(button);
-      const help = this.error || (this.game?.status === 'playing' ? '本局结束后就可以邀请重玩。' : this.game?.status === 'pending' ? '正在等待邀请结果。' : !this.state.bothPresent || !this.state.connected ? '等对方回到同页就可以邀请。' : '');
       if (help) {
         const note = document.createElement('p');
         note.className = 'challenge-replay-note';
@@ -451,10 +478,10 @@ export class SentenceChallenge {
       return;
     }
     if (action === 'play' || action === 'levels' || action === 'works' || action === 'current-work' || action === 'select-level') {
-      if (action === 'select-level' && level === this.completed+1 && this.game?.status === 'won') {
+      if (action === 'select-level' && level === this.completed+1 && this.canAdvance()) {
+        if (!this.state.bothPresent || !this.state.connected || this.busy) return;
         this.view = 'play';
-        if (this.state.bothPresent && this.state.connected) this.send('next');
-        else this.draw();
+        this.send('next');
         return;
       }
       this.workLevel = action === 'current-work' ? this.game?.level : action === 'select-level' && level <= this.completed ? level : 0;

@@ -3,7 +3,6 @@ import { util } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Envelope, ServerEvent } from '../model/Models';
 import { ServiceEndpoint } from './ServiceEndpoint';
-import { legal } from '../model/LegalStore';
 interface RequestHeaders { 'Content-Type': string; 'X-Typair-Client': string; Authorization?: string; }
 export class ApiFailure extends Error {
   status: number;
@@ -40,11 +39,9 @@ export class ApiClient {
   onEvent: (event: ServerEvent) => void = () => {};
   onConnection: (connected: boolean) => void = () => {};
   onUnauthorized: () => void = () => {};
-  onAccessRequired: (code: string) => void = (_code: string) => {};
 
   async request<T>(path: string, method: http.RequestMethod = http.RequestMethod.GET, body: string = '', scope: string = ''): Promise<T> {
     if (ServiceEndpoint.production && this.baseURL !== ServiceEndpoint.origin) { throw new Error('正式版本仅连接已配置的 HTTPS 服务'); }
-    if(ServiceEndpoint.production && !legal.accepted){throw new Error('请先阅读并同意隐私政策和用户协议');}
     const request = http.createHttp();
     const bearer = this.token;
     if (scope) { let requests = this.scoped.get(scope); if (!requests) { requests = new Set<http.HttpRequest>(); this.scoped.set(scope, requests); } requests.add(request); }
@@ -60,7 +57,6 @@ export class ApiClient {
       });
       const result = JSON.parse(response.result as string) as Envelope<T>;
       if (response.responseCode < 200 || response.responseCode >= 300 || result.error) {
-        if(response.responseCode===403 && bearer && bearer===this.token && ['IDENTITY_REQUIRED','ACCOUNT_RESTRICTED','ACCOUNT_SUSPENDED'].includes(result.error?.code || '')){this.onAccessRequired(result.error?.code || '');}
         if (response.responseCode === 401 && bearer && bearer === this.token && !path.startsWith('/auth/')) { this.onUnauthorized(); }
         throw new ApiFailure(result.error ? result.error.message : `请求失败 (${response.responseCode})`, response.responseCode, result.error?.code || 'HTTP_ERROR');
       }
@@ -71,7 +67,6 @@ export class ApiClient {
 
   async binary(path: string, content: ArrayBuffer | null = null, mime: string = 'image/jpeg', scope: string = ''): Promise<ArrayBuffer> {
     if (ServiceEndpoint.production && this.baseURL !== ServiceEndpoint.origin) { throw new Error('正式版本仅连接已配置的 HTTPS 服务'); }
-    if(ServiceEndpoint.production && !legal.accepted){throw new Error('请先阅读并同意隐私政策和用户协议');}
     const request = http.createHttp();
     if (scope) { let requests=this.scoped.get(scope);if(!requests){requests=new Set<http.HttpRequest>();this.scoped.set(scope,requests);}requests.add(request); }
     try {
@@ -97,7 +92,7 @@ export class ApiClient {
 
   private openStream(): void {
     if (ServiceEndpoint.production && this.baseURL !== ServiceEndpoint.origin) { this.stop(); this.onConnection(false); return; }
-    if (this.stopped || !this.token || ServiceEndpoint.production && !legal.accepted) { return; }
+    if (this.stopped || !this.token) { return; }
     const epoch = ++this.streamEpoch;
     const request = http.createHttp();
     this.stream = request;

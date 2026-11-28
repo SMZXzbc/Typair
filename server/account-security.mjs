@@ -62,7 +62,11 @@ export function createAccountSecurity(ctx) {
         for(const [table,column] of [['social_profiles','user_id'],['social_media','owner_id'],['sessions','user_id'],['account_login_records','user_id'],['chat_expressions','owner_id'],['chat_codeword_acceptances','user_id'],['chat_codewords','owner_id'],['chat_preferences','user_id'],['chat_mutations','user_id'],['conversation_list_actions','user_id'],['conversation_state','user_id'],['social_reads','user_id']]) run(`DELETE FROM ${table} WHERE ${column}=?`,auth.userId);
         run('DELETE FROM friend_requests WHERE from_id=? OR to_id=?',auth.userId,auth.userId);
         run('DELETE FROM huawei_bindings WHERE user_id=?',auth.userId);
-        run('DELETE FROM account_consents WHERE user_id=?',auth.userId);
+        for (const table of ['account_consents', 'account_identity', 'safety_accounts']) {
+          if (query("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", table)) {
+            run(`DELETE FROM ${table} WHERE user_id=?`, auth.userId);
+          }
+        }
         run('DELETE FROM huawei_challenges WHERE owner_id=?',auth.userId);
         onClose?.(auth.userId);
         run('DELETE FROM friendships WHERE low_id=? OR high_id=?',auth.userId,auth.userId);

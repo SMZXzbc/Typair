@@ -1,6 +1,4 @@
 import {SamePageUI} from './same-page.js';
-import {LegalUI} from './legal-ui.js';
-import {SafetyUI} from './safety-ui.js';
 import {preservesSharedDraft,nextDraft} from './continuous-send.js';
 import {presenceMode, presenceLabel, presenceSettings} from './account-presence.js';
 import {DraftPump} from './writing-core.js';
@@ -21,14 +19,13 @@ const app = $('#app');
 const modalRoot = $('#modal-root');
 const namespace = new URLSearchParams(location.search).get('client') || 'single';
 const tokenKey = `chat-ing:${namespace}:token`;
-const homeTabs = [['chats', 'chat', '消息'], ['friends', 'people', '联系人'], ['settings', 'settings', '设置']];
+const homeTabs = [['chats', 'chat', '消息'], ['friends', 'people', '联系人']];
 const validHomeTab = tab => homeTabs.some(([id]) => id === tab);
 const settingsCategories = [
-  ['status', 'user', '我的状态'], ['security', 'shield', '账号与安全'], ['stars', 'spark', '同页与星光'],
-  ['privacy', 'lock', '隐私与协议'], ['general', 'sliders', '通用']
+  ['status', 'user', '我的状态'], ['security', 'shield', '账号与安全']
 ];
 const settingsCategory = id => settingsCategories.find(([key]) => key === id);
-const legalUI=new LegalUI();
+const onlineVisibilityOptions = [['public', '登录用户'], ['friends', '好友'], ['self', '仅自己']];
 let releaseConfig={appFilingNumber:'',appFilingUrl:'https://beian.miit.gov.cn/'};
 function uuid() {
   if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
@@ -38,18 +35,18 @@ function uuid() {
 }
 const clientId = `web-${namespace}-${uuid()}`;
 const state = {
-  token: legalUI.receipt()?sessionStorage.getItem(tokenKey)||'':'', me: null, friends: [], requests: { incoming: [], outgoing: [] },
+  token: sessionStorage.getItem(tokenKey) || '', me: null, friends: [], requests: { incoming: [], outgoing: [] },
   conversations: [], tab: 'chats', settingsSection: '', view: 'home', active: null, authMode: 'login', connected: false,
   peerPresent: false, bothPresent: false, peerSharing: true, drafts: new Map(), peerDrafts: new Map(), latest: new Map(),
   messages: new Map(), hasMore: new Map(), historyMeta: new Map(), seenMessages: new Set(), endedConversations: new Set(), modal: null, search: '', contactSearch: '',
-  loading: true, restoringSession: false, pageError: '', reconnecting: false, composing: false, authBusy: false, accessReady:false, accessChecking:false
+  loading: true, restoringSession: false, pageError: '', reconnecting: false, composing: false, authBusy: false
 };
-let streamController, reconnectTimer, heartbeatTimer, draftTimer, toastTimer, searchTimer;
+let streamController, reconnectTimer, heartbeatTimer, draftTimer, toastTimer, friendSearch;
 let presenceRevision = Date.now(), presenceQueue = Promise.resolve(), authEpoch = 0;
 let bootstrapRunning = false, bootstrapAgain = false, bootstrapOwner = 0;
 let accountPresenceEpoch = 0;
 let accountSettingRequest = null;
-let accessEpoch = 0;
+let onlineVisibilityRequest = null;
 let pageHistory;
 const swipes = new ConversationSwipe(app);
 const unreadBadges = new UnreadBadgeDrag(app, markReadFromBadge);
@@ -146,19 +143,18 @@ async function verifyPrivateRoom() {
     else roomCover(true, '暂时无法确认房间状态，内容保持遮蔽；到期后自动清除。');
   }
 }
-const homeRoute = () => state.tab === 'settings' && state.settingsSection ? `settings:${state.settingsSection}` : state.tab;
-function rememberHome() { if (state.view === 'home') homePositions.set(homeRoute(), app.querySelector('.page-content')?.scrollTop || 0); }
+function rememberHome() { if (state.view === 'home') homePositions.set(state.tab, app.querySelector('.page-content')?.scrollTop || 0); }
 let navigationRevision = 0, streamGeneration = 0, contentGeneration = 0;
 const historyRequests = new Map();
-const motion = new MotionController({ container: app.closest('.device'), enabled: () => state.me?.animations !== false });
+const motion = new MotionController({ container: app.closest('.device'), enabled: () => true });
 function animatePage() {
   swipes.sync();
   unreadBadges.sync();
   samePageUI.sync();
-  if (state.me && ['home','live','history','social'].includes(state.view)) pageHistory?.sync({view:state.view,tab:state.view==='home'?state.tab:'',settingsSection:state.view==='home'&&state.tab==='settings'?state.settingsSection:'',conversationId:['live','history'].includes(state.view)?state.active?.id||'':'',profileId:state.view==='social'?social.pageId:''});
+  if (state.me && ['home','live','history','social','settings'].includes(state.view)) pageHistory?.sync({view:state.view,tab:state.view==='home'?state.tab:'',settingsSection:state.view==='settings'?state.settingsSection:'',conversationId:['live','history'].includes(state.view)?state.active?.id||'':'',profileId:state.view==='social'?social.pageId:''});
   const key = state.restoringSession ? 'restoring' : !state.me ? `auth:${state.authMode}`
     : state.pageError ? 'error' : state.view === 'social' ? `social:${social.page}:${social.pageId}:${social.authorId}`
-    : state.view === 'home' ? `home:${homeRoute()}` : `${state.view}:${state.active?.id || ''}`;
+    : state.view === 'home' ? `home:${state.tab}` : state.view === 'settings' ? `settings:${state.settingsSection}` : `${state.view}:${state.active?.id || ''}`;
   const waitingForSocial = state.me && social.loading && state.view === 'social';
   motion.page(key, { ready: !state.restoringSession && !state.loading && !waitingForSocial });
 }
@@ -213,7 +209,6 @@ const listTime = date => {
 const apiError = error => error?.message || '操作没有完成，请稍后重试。';
 
 async function api(path, options = {}) {
-  const requestToken=state.token;
   const controller = new AbortController();
   let timedOut = false;
   const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, options.timeoutMs || 15000);
@@ -238,7 +233,6 @@ async function api(path, options = {}) {
     if (!response.ok) {
       const error = new Error(result.error?.message || `请求失败（${response.status}）`);
       error.code = result.error?.code; error.status = response.status;
-      if(response.status===403 && requestToken && requestToken===state.token && ['IDENTITY_REQUIRED','ACCOUNT_RESTRICTED','ACCOUNT_SUSPENDED'].includes(error.code)){safetyUI.gate(error.code);}
       throw error;
     }
     return result.data;
@@ -271,7 +265,6 @@ function emptyState(image, title, text, button = '') {
 }
 
 function render() {
-  if(state.me && !state.accessReady && !state.restoringSession){app.innerHTML=safetyUI.gateHTML();app.setAttribute('aria-busy',String(state.accessChecking));return;}
   chat.route();
   if (state.restoringSession || (!state.me && state.token && state.pageError)) {
     app.innerHTML = state.pageError
@@ -303,6 +296,7 @@ function render() {
   else if (state.view === 'live') renderLive();
   else if (state.view === 'history') renderHistory();
   else if (state.view === 'social') social.render();
+  else if (state.view === 'settings') app.innerHTML = renderSettings();
   else renderHome();
   social.hydrate(app);
   app.setAttribute('aria-busy', 'false');
@@ -319,7 +313,7 @@ function renderAuth() {
     const id = confirmation ? 'confirm-password' : 'password';
     const label = confirmation ? '确认密码' : '密码';
     return `<label class="auth-field"><span class="auth-label">${label}</span><span class="auth-input-wrap">
-      <input class="auth-input" id="${id}" name="${confirmation ? 'confirmPassword' : 'password'}" aria-label="${label}" aria-describedby="auth-error" type="password" placeholder="${confirmation ? '确认密码' : register ? '设置密码' : '密码'}" required minlength="8" maxlength="128" autocomplete="${register ? 'new-password' : 'current-password'}" enterkeyhint="${register && !confirmation ? 'next' : 'go'}">
+      <input class="auth-input" id="${id}" name="${confirmation ? 'confirmPassword' : 'password'}" aria-label="${label}" aria-describedby="auth-error" type="password" placeholder="${confirmation ? '再次输入' : register ? '至少 8 位' : '密码'}" required minlength="8" maxlength="128" autocomplete="${register ? 'new-password' : 'current-password'}" enterkeyhint="${register && !confirmation ? 'next' : 'go'}">
       <button type="button" class="auth-eye" data-action="toggle-auth-password" data-target="${id}" aria-label="显示${label}" aria-pressed="false" aria-controls="${id}">${icon('eye-off')}</button>
     </span></label>`;
   };
@@ -327,62 +321,61 @@ function renderAuth() {
     <div class="auth-canvas">
       <header class="auth-toolbar">
       <div class="auth-brand"><img class="brand-wordmark" src="/assets/branding/typair-wordmark.svg" alt="Typair" width="498" height="176"></div>
-      ${register ? `<button type="button" class="auth-back" data-action="auth-mode" data-mode="login" aria-label="返回登录">${icon('back')}</button>` : ''}
       </header><div class="auth-body">
-      ${register ? '' : '<h1 class="auth-heading">你好，幸会。</h1>'}
+      <h1 class="auth-heading">${register ? '创建账号' : '欢迎回来'}</h1>
       <form id="auth-form" class="auth-form" aria-label="${register ? '注册' : '登录'}表单">
         <div class="auth-fields">
-          <label class="auth-field"><span class="auth-label">账号</span><input class="auth-input" id="username" name="username" aria-label="账号" aria-describedby="auth-error" placeholder="输入你的账号" title="3–32 位字母、数字、下划线、点或短横线" required minlength="3" maxlength="32" pattern="(?:[A-Za-z0-9_.]|-){3,32}" autocapitalize="none" spellcheck="false" autocomplete="username" enterkeyhint="next"></label>
-          ${register ? '<label class="auth-field"><span class="auth-label">昵称</span><input class="auth-input" id="nickname" name="nickname" aria-label="昵称" aria-describedby="auth-error" placeholder="你希望被怎样称呼" maxlength="30" required autocomplete="nickname" enterkeyhint="next"></label>' : ''}
+          <label class="auth-field"><span class="auth-label">账号</span><input class="auth-input" id="username" name="username" aria-label="账号" aria-describedby="auth-error" placeholder="${register ? '输入账号' : '输入你的账号'}" title="3–32 位字母、数字、下划线、点或短横线" required minlength="3" maxlength="32" pattern="(?:[A-Za-z0-9_.]|-){3,32}" autocapitalize="none" spellcheck="false" autocomplete="username" enterkeyhint="next"></label>
+          ${register ? '<label class="auth-field"><span class="auth-label">昵称</span><input class="auth-input" id="nickname" name="nickname" aria-label="昵称" aria-describedby="auth-error" placeholder="怎么称呼你" maxlength="30" required autocomplete="nickname" enterkeyhint="next"></label>' : ''}
           ${passwordField()}
           ${register ? passwordField(true) : ''}
         </div>
         <div id="auth-error" class="inline-error auth-error" role="alert" aria-live="polite"></div>
-        <button class="auth-submit" id="auth-submit" type="submit" aria-label="${register ? '注册并进入' : '登录 Typair'}"><span class="auth-submit-label">${register ? '注册并进入' : '登录'}</span>${icon('arrow')}<span class="auth-submit-working" aria-hidden="true">${register ? '正在进入' : '登录中'}<span class="auth-quotes"><span></span><span></span></span></span></button>
+        <button class="auth-submit" id="auth-submit" type="submit" aria-label="${register ? '创建账号' : '登录 Typair'}">${register ? '<span class="auth-submit-label">创建账号</span>' : icon('arrow')}<span class="auth-submit-working" aria-hidden="true">${register ? '正在创建' : ''}<span class="auth-quotes"><span></span><span></span></span></span></button>
       </form>
-      <footer class="auth-footer"><span>${register ? '已经有账号？' : '还没有账号？'}</span><button type="button" class="auth-mode-link" data-action="auth-mode" data-mode="${register ? 'login' : 'register'}">${register ? '登录' : '注册'}</button></footer>
-      <div class="legal-links"><button type="button" class="auth-mode-link" data-legal-open="privacy">隐私政策</button><button type="button" class="auth-mode-link" data-legal-open="terms">用户协议</button><button type="button" class="auth-mode-link" data-legal-open="support">联系与帮助</button></div>
+      <footer class="auth-footer"><span>${register ? '已有账号？' : '还没有账号？'}</span><button type="button" class="auth-mode-link" data-action="auth-mode" data-mode="${register ? 'login' : 'register'}">${register ? '登录' : '注册'}</button></footer>
       </div>
     </div>
   </section>`;
 }
 
 function renderHome() {
-  if (state.tab === 'settings' && $('.settings-page')?.dataset.settingsSection === state.settingsSection) rememberHome();
-  const content = state.tab === 'settings' ? renderSettings() : state.tab === 'friends' ? renderFriends() : renderChats();
-  app.innerHTML = content + (state.tab === 'settings' && state.settingsSection ? '' : navigation());
-  const scroll = app.querySelector('.page-content'); if (scroll) scroll.scrollTop = homePositions.get(homeRoute()) || 0;
+  app.innerHTML = (state.tab === 'friends' ? renderFriends() : renderChats()) + navigation();
+  const scroll = app.querySelector('.page-content'); if (scroll) scroll.scrollTop = homePositions.get(state.tab) || 0;
 }
 
 function identityHeader(_caption, action = 'open-actions', actionIcon = 'plus', actionLabel = '开始新的聊天') {
   const menu = action === 'open-actions';
   const title = homeTabs.find(([id]) => id === state.tab)?.[2] || '消息';
-  const plus = state.tab === 'settings' ? '' : `<button type="button" class="icon-btn home-plus" data-action="${action}" aria-label="${actionLabel}"${menu ? ` aria-haspopup="menu" aria-expanded="${state.modal?.type === 'actions'}" aria-controls="home-actions-menu"` : ''}>${icon(actionIcon)}</button>`;
+  const plus = `<button type="button" class="icon-btn home-plus" data-action="${action}" aria-label="${actionLabel}"${menu ? ` aria-haspopup="menu" aria-expanded="${state.modal?.type === 'actions'}" aria-controls="home-actions-menu"` : ''}>${icon(actionIcon)}</button>`;
   return `<header class="topbar identity-topbar letter-topbar ${state.tab === 'chats' ? 'messages-header' : ''}"><div class="home-heading"><img class="home-wordmark" src="/assets/branding/typair-wordmark.svg" alt="Typair"><h1>${title}</h1></div><button class="my-identity" data-social-action="profile" data-id="${h(state.me.id)}" aria-label="查看我的个人主页">${avatar(state.me)}<strong class="identity-name">${h(state.me.nickname)}</strong><small><i class="connection-dot ${state.connected ? 'online' : ''} ${presenceMode(state.me) === 'invisible' ? 'invisible' : state.connected && presenceMode(state.me) === 'dnd' ? 'dnd' : ''}"></i><span data-connection-label data-connected="${state.connected}" role="status">${presenceLabel(state.me,state.connected)}</span></small></button>${plus}</header>`;
 }
 
 function renderSettings() {
   const category = settingsCategory(state.settingsSection);
-  if (!category) return identityHeader() + `<section class="page-content settings-page settings-categories" data-settings-section="" aria-label="设置分类">
+  const [id, , title] = category || ['', '', '设置'];
+  const backLabel = category ? '返回设置' : '返回我的主页';
+  const header = `<header class="topbar settings-detail-header"><button type="button" id="settings-back" class="icon-btn" data-action="settings-back" aria-label="${backLabel}">${icon('back')}</button><h1>${title}</h1></header>`;
+  if (!category) return header + `<section class="page-content settings-page settings-categories" aria-label="设置">
     ${settingsCategories.map(([id, image, title]) => `<button type="button" id="settings-category-${id}" class="settings-row settings-category" data-action="settings-section" data-section="${id}">
       ${icon(image)}<span>${title}</span>${id === 'status' ? `<span class="settings-current-status" data-mode="${presenceMode(state.me)}">${presenceLabel(state.me)}</span>` : ''}${icon('chevron')}
     </button>`).join('')}
+    <button type="button" class="settings-about" data-action="about">关于 Typair</button>
   </section>`;
-  const [id, , title] = category;
-  const headerAction = id === 'stars' ? `<button type="button" class="icon-btn" data-action="same-page-inbox" aria-label="查看同页邀请" aria-haspopup="dialog" title="查看同页邀请">${icon('chat')}</button>` : '';
-  return `<header class="topbar settings-detail-header"><button type="button" id="settings-back" class="icon-btn" data-action="settings-back" aria-label="返回设置">${icon('back')}</button><h1>${title}</h1>${headerAction}</header>
-    <section class="page-content settings-page settings-detail" data-settings-section="${id}" aria-label="${title}">${settingsDetail(id)}</section>`;
+  return header + `<section class="page-content settings-page settings-detail" aria-label="${title}">${settingsDetail(id)}</section>`;
 }
 
 function settingsDetail(id) {
-  if (id === 'status') return presenceSettings(state.me);
-  if (id === 'security') return safetyUI.settingsHTML() + '<button type="button" class="settings-row settings-logout" data-action="logout">退出登录</button>';
-  if (id === 'stars') return samePageUI.settingsHTML({showHint:false});
-  if (id === 'privacy') return legalUI.settingsHTML(`<button type="button" class="settings-row settings-link" data-action="privacy"><span>隐私与本地数据说明</span>${icon('chevron')}</button>`);
-  const animations = state.me.animations !== false;
-  return `<div class="settings-row"><span>界面动画</span><button type="button" id="settings-toggle-animations" class="switch ${animations ? 'on' : ''}" role="switch" aria-checked="${animations}" aria-label="界面动画" data-action="toggle-animations"></button></div>
-    <button type="button" class="settings-row settings-link" data-legal-open="support">联系与使用帮助</button>
-    <button type="button" class="settings-row settings-link" data-action="about"><span>关于 Typair</span>${icon('chevron')}</button>`;
+  if (id === 'status') {
+    const visibility = onlineVisibilityRequest?.value ?? social.ownProfile?.visibility?.online;
+    return presenceSettings(state.me) + `<label class="settings-row"><span>在线状态谁可见</span><select id="settings-online-visibility"${!visibility || onlineVisibilityRequest ? ' disabled' : ''}>
+      ${visibility ? onlineVisibilityOptions.map(([value,label]) => `<option value="${value}"${value === visibility ? ' selected' : ''}>${label}</option>`).join('') : '<option>读取中</option>'}
+    </select></label>`;
+  }
+  return `<button type="button" class="settings-row settings-link" data-action="change-password">修改密码</button>
+    <button type="button" class="settings-row settings-link" data-action="blocked-users">拉黑名单</button>
+    <button type="button" class="settings-row settings-link" data-action="close-account">注销账号</button>
+    <button type="button" class="settings-row settings-logout" data-action="logout">退出登录</button>`;
 }
 
 function renderChats() {
@@ -489,15 +482,6 @@ function renderFriends() {
     <div class="contacts-wrap" id="contact-groups">${contactGroupsHtml()}</div></section>`;
 }
 
-function renderProfile() {
-  return `<header class="topbar"><div class="heading"><h1>我</h1><p class="subheading">用你喜欢的样子，和世界聊聊</p></div></header><section class="page-content">
-    <div class="profile-card">${avatar(state.me, 'large')}<div><h2>${h(state.me.nickname)}</h2><p class="profile-id">Typair ID：${h(state.me.username)}</p><button class="text-btn" style="padding-left:0" data-action="edit-profile">编辑个人资料 ${icon('chevron')}</button></div></div>
-    <div class="settings-card"><button class="settings-row" data-action="edit-profile">${icon('user')}<span>个人资料</span>${icon('chevron').replace('<svg ', '<svg class="chevron" ')}</button><div class="settings-row">${icon('spark')}<span>发送星星动画</span><button class="switch ${state.me.animations ? 'on' : ''}" role="switch" aria-checked="${state.me.animations}" aria-label="发送星星动画" data-action="toggle-animations"></button></div><div class="settings-row">${icon('heart')}<span>界面主题</span><span class="setting-value">柔和蓝紫</span></div></div>
-    <div class="settings-card"><button class="settings-row" data-action="privacy">${icon('shield')}<span>隐私与本地数据说明</span>${icon('chevron').replace('<svg ', '<svg class="chevron" ')}</button><button class="settings-row" data-action="about">${icon('info')}<span>关于 Typair</span><span class="setting-value">本地体验版</span></button></div>
-    <div class="profile-note"><strong>✦ 只有一起在场，才看见输入</strong>双方都停留在同一聊天页面时，文字才会实时同步。未发送的内容不会进入聊天历史。</div>
-    <button class="secondary full" data-action="logout">${icon('logout')}退出登录</button><p class="version-note">Typair · Already here, before you finish.<br>Local preview · v0.2.17</p></section>`;
-}
-
 function conversationTitle(c = state.active) { return c?.peer?.nickname || c?.title || '等待对方加入'; }
 function getDraft(id = state.active?.id) {
   if (!state.drafts.has(id)) state.drafts.set(id, { text: '', textMarks:[], selection:{start:0,end:0,direction:'forward',focused:false}, revision: 0, sent: false, sending: false, error: '', pendingId: null });
@@ -583,14 +567,14 @@ function sparkle(target) {
 }
 
 async function refreshBootstrap({ quiet = false } = {}) {
-  if(!state.accessReady)return;
+  if (!state.token || !state.me) return;
   if (bootstrapRunning) { bootstrapAgain = true; return; }
   bootstrapRunning = true;
-  const epoch = authEpoch, access = accessEpoch, content = contentGeneration, listRevision = listMutationRevision, presenceEpoch = accountPresenceEpoch;
+  const epoch = authEpoch, content = contentGeneration, listRevision = listMutationRevision, presenceEpoch = accountPresenceEpoch;
   const owner = ++bootstrapOwner;
   try {
     const result = await api('/bootstrap');
-    if (epoch !== authEpoch || access !== accessEpoch || !state.accessReady) return;
+    if (epoch !== authEpoch) return;
     if (presenceEpoch !== accountPresenceEpoch) { bootstrapAgain = true; return; }
     if (listRevision !== listMutationRevision) { bootstrapAgain = true; return; }
     for (const change of result.conversationStates || []) {
@@ -945,7 +929,7 @@ function resetSentText(input) {
 }
 
 async function connectStream() {
-  if (!state.token || !state.accessReady) return;
+  if (!state.token || !state.me) return;
   streamController?.abort(); clearTimeout(reconnectTimer);
   const controller = new AbortController(); streamController = controller;
   const epoch = authEpoch; const token = state.token; const generation = ++streamGeneration;
@@ -1010,7 +994,7 @@ async function handleConnected(generation) {
 
 function handleEvent(event, generation) {
   if (generation !== streamGeneration || !state.me) return;
-  if(event.type==='safety.changed'){safetyUI.gate('SAFETY_CHANGED');prepareAccountAccess();return;}
+  if (event.type === 'blocks.changed') { handleBlocksChanged(data.peerId, data.blocked); return; }
   const data = event.data || {};
   if (event.type === 'challenge.changed') { if (data.conversationId === challenge.id) challenge.refresh(); return; }
   if (samePageUI.event(event)) return;
@@ -1072,9 +1056,8 @@ function redactReference(message) {
 }
 
 async function clearSession() {
-  ++accessEpoch;
   accountSettingRequest = null;
-  safetyUI.reset();state.accessReady=false;state.accessChecking=false;
+  onlineVisibilityRequest = null;
   for(const id of sentenceQueues.keys())clearSentences(id);
   pageHistory?.reset(); homePositions.clear(); conversationOrigin = null; detailController?.abort();
   samePageUI.reset(); chat.reset(); social.reset();
@@ -1091,13 +1074,14 @@ async function clearSession() {
 let modalReturnFocus;
 function closeModal() {
   const wasActions = state.modal?.type === 'actions';
-  clearTimeout(searchTimer); state.modal = null; motion.cancelTree(modalRoot); modalRoot.innerHTML = '';
+  friendSearch?.abort(); state.modal = null; motion.cancelTree(modalRoot); modalRoot.innerHTML = '';
   $('[data-action="open-actions"]')?.setAttribute('aria-expanded', 'false');
   const returnFocus = modalReturnFocus?.isConnected ? modalReturnFocus : wasActions ? $('[data-action="open-actions"]') : null;
   returnFocus?.focus({ preventScroll: true });
 }
 
 function openModal(type, data = {}) {
+  friendSearch?.abort();
   modalReturnFocus = document.activeElement;
   state.modal = { type, ...data }; renderModal();
 }
@@ -1123,17 +1107,36 @@ function renderModal() {
   }
   let title = '', body = '';
   if (modal.type === 'create-room') {
-    title = '只属于这一次交流';
-    body = `<p class="modal-description">房内可以回看本次内容。任一方退出后，房间结束，双方不再保留可访问记录，也不计入聊天足迹。<br><br>切到后台会立即遮蔽；短暂离开可在60秒内返回。邀请最长有效10分钟，房间最长24小时。</p><form id="create-room-form"><label class="field-label" for="room-alias">本次称呼（选填）</label><input class="field" id="room-alias" name="alias" maxlength="20" autocomplete="off" placeholder="房主"><p class="small-note">房内展示本次称呼，不展示账号和个人主页。对方仍可能自行记录屏幕内容。</p><div class="inline-error" id="modal-error" role="alert"></div><button class="primary full" type="submit">创建临时房间</button></form>`;
+    title = '创建双人房间';
+    body = `<p class="modal-description">任一方退出后，双方都无法查看房内内容。</p>
+      <form id="create-room-form">
+        <label class="field-label" for="room-alias">房内称呼（选填）</label>
+        <input class="field" id="room-alias" name="alias" maxlength="20" autocomplete="off" placeholder="房主">
+        <div class="inline-error" id="modal-error" role="alert"></div>
+        <button class="primary full" type="submit">创建房间</button>
+      </form>`;
   } else if (modal.type === 'join') {
     title = '加入双人房间';
-    body = `<p class="modal-description">输入6位邀请码，等待房主确认。任一方退出后，本次内容不再保留；短暂离开可在60秒内返回。</p><form id="join-form"><label class="field-label" for="invite-code">房间邀请码</label><input id="invite-code" name="inviteCode" aria-label="房间邀请码" class="field code-input" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" minlength="6" required placeholder="000000" autocomplete="off"><label class="field-label" for="guest-alias">本次称呼（选填）</label><input class="field" id="guest-alias" name="alias" maxlength="20" autocomplete="off" placeholder="来客"><p class="small-note">房内展示本次称呼，不展示账号和个人主页。对方仍可能自行记录屏幕内容。</p><div class="inline-error" id="modal-error" role="alert"></div><button class="primary full" type="submit">申请加入 ${icon('arrow')}</button></form>`;
+    body = `<p class="modal-description">房主确认后进入。任一方退出后，房内内容无法查看。</p>
+      <form id="join-form">
+        <label class="field-label" for="invite-code">6 位邀请码</label>
+        <input id="invite-code" name="inviteCode" class="field code-input" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" minlength="6" required placeholder="000000" autocomplete="off">
+        <label class="field-label" for="guest-alias">房内称呼（选填）</label>
+        <input class="field" id="guest-alias" name="alias" maxlength="20" autocomplete="off" placeholder="来客">
+        <div class="inline-error" id="modal-error" role="alert"></div>
+        <button class="primary full" type="submit">申请加入</button>
+      </form>`;
   } else if (modal.type === 'invite') {
     title = '邀请此刻想聊的人';
     body = `<p class="modal-description">对方输入邀请码后，由你确认加入。邀请码最长有效10分钟，第二人加入后立即失效。</p><div class="invite-display"><span>双人房间邀请码</span><div class="invite-code">${h(modal.code)}</div></div><p class="invite-note">任一方退出后，本次内容不再保留。<br>短暂离开可在60秒内返回。</p><button class="primary full" data-action="copy-code" data-code="${h(modal.code)}">${icon('copy')}复制邀请码</button>`;
   } else if (modal.type === 'find') {
-    title = '找到想聊的那个人';
-    body = `<p class="modal-description">输入昵称或账号搜索，发送好友申请。</p><div class="friend-own-id"><span>我的 Typair ID · <span>${h(state.me.username)}</span></span><button type="button" class="text-btn" data-action="copy-my-id">复制我的 ID</button></div><form id="find-form"><label class="search-box">${icon('search')}<input id="find-input" aria-label="搜索用户" placeholder="昵称或 Typair 账号" autocomplete="off" maxlength="40"></label><button type="submit" class="secondary full">搜索用户</button></form><div class="inline-error" id="modal-error" role="alert"></div><div id="user-results" class="search-results"><p class="search-empty">知道彼此的账号，就更容易相遇。</p></div>`;
+    title = '添加好友';
+    body = `<div class="friend-own-id"><span>我的 Typair ID <span>${h(state.me.username)}</span></span><button type="button" class="text-btn" data-action="copy-my-id">复制 ID</button></div>
+      <form id="find-form">
+        <label class="search-box">${icon('search')}<input id="find-input" name="typairId" aria-label="完整 Typair ID" placeholder="输入完整 Typair ID" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="40"></label>
+        <button type="submit" class="secondary full">搜索</button>
+      </form>
+      <div class="inline-error" id="modal-error" role="alert"></div><div id="user-results" class="search-results" aria-live="polite"></div>`;
   } else if (modal.type === 'delete-conversation') {
     title = '删除聊天？';
     body = `<p class="modal-description">将清除你这一侧的聊天记录并移出消息列表，好友关系和对方的记录不受影响。</p><button class="danger-btn full" data-action="confirm-delete-conversation" data-id="${h(modal.id)}">删除</button><button class="secondary full" data-action="close-modal" style="margin-top:12px">取消</button>`;
@@ -1145,11 +1148,40 @@ function renderModal() {
     body = `<form id="profile-form"><label class="field-label" for="edit-nickname">昵称</label><input class="field" id="edit-nickname" name="nickname" aria-label="修改昵称" value="${h(state.me.nickname)}" maxlength="30" required><label class="field-label">选择头像</label><div class="avatar-choices">${['🌙','☁️','🌷','🪻','🐈','🦊','🐻','🌿','🪐','🌈','✨','💜'].map(a => `<button type="button" class="avatar-choice ${state.me.avatar === a ? 'selected' : ''}" data-action="choose-avatar" data-avatar="${a}" aria-label="头像 ${a}" aria-pressed="${state.me.avatar === a}">${a}</button>`).join('')}</div><label class="field-label" for="edit-avatar">头像文字或表情</label><input class="field" id="edit-avatar" name="avatar" aria-label="头像文字或表情" value="${h(state.me.avatar)}" maxlength="8" required><div class="inline-error" id="modal-error" role="alert"></div><button class="primary full" type="submit" style="margin-top:20px">保存资料 ${icon('check')}</button></form>`;
   } else if (modal.type === 'room-menu') {
     title = '只属于本次的房间';
-    body = `<p class="modal-description">本次文字、草稿和附件临时保留，退出后清除。不会进入全局搜索和聊天足迹。短暂离开可在60秒内返回，房间最长24小时。<br><br>当前本地服务使用HTTP，尚无端到端加密；对方仍可能自行记录屏幕内容。</p>${chat.safetyEntry()}`;
+    body = `<p class="modal-description">本次文字、草稿和附件临时保留，退出后清除。不会进入全局搜索和聊天足迹。短暂离开可在60秒内返回，房间最长24小时。<br><br>当前本地服务使用HTTP，尚无端到端加密；对方仍可能自行记录屏幕内容。</p>${chat.blockEntry()}`;
   } else if (modal.type === 'confirm-end') {
     const pending=state.active?.admission==='pending';
     title = pending ? '取消本次加入？' : '退出并结束本次房间？';
     body = `<p class="modal-description">${pending?'取消后将移除本次加入申请。':'双方将无法继续查看本次内容，邀请码也会失效。断网时先清除本机内容，房间由服务端确认结束或到期清除。'}</p><div class="inline-error" id="modal-error" role="alert"></div><div class="form-actions"><button class="secondary" data-action="close-modal">${pending?'继续等待':'继续聊天'}</button><button class="danger-btn" data-action="end-room">${pending?'取消并退出':'退出并清除'}</button></div>`;
+  } else if (modal.type === 'blocked-users') {
+    title = '拉黑名单';
+    const rows = modal.blocks?.map(({ user }) => `<div class="blocked-user-row"><span>${h(user.nickname)}</span><button type="button" class="text-btn" data-action="unblock-user" data-user-id="${h(user.id)}">解除拉黑</button></div>`).join('');
+    body = `${rows || `<p class="modal-description">${modal.blocks ? '暂无拉黑用户。' : '正在读取拉黑名单…'}</p>`}<p class="inline-error" id="modal-error" role="alert"></p>`;
+  } else if (modal.type === 'block-user') {
+    const isBlocked = modal.blocks?.some(({ user }) => user.id === modal.userId);
+    title = modal.name ? '拉黑设置 · ' + h(modal.name) : '拉黑设置';
+    const description = isBlocked ? '解除拉黑后，双方可以按现有好友权限继续交流。' :
+      '拉黑后，双方不能继续发送消息、共享实时输入或发出邀请。已有正式聊天记录仍可查看。';
+    body = `<p class="modal-description">${modal.blocks ? description : '正在读取拉黑状态…'}</p>
+      <p class="inline-error" id="modal-error" role="alert"></p><div class="form-actions">
+      <button type="button" class="secondary" data-action="close-modal">取消</button>${modal.blocks ?
+        isBlocked ? `<button type="button" class="secondary" data-action="unblock-user" data-user-id="${h(modal.userId)}">解除拉黑</button>` :
+          '<button type="button" class="danger-btn" data-action="confirm-block">拉黑</button>' : ''}</div>`;
+  } else if (modal.type === 'change-password') {
+    title = '修改密码';
+    body = `<p class="modal-description">修改后，所有设备都需要重新登录。</p><form id="change-password-form">
+      <label class="field-label" for="password-current">当前密码</label><input class="field" id="password-current" name="currentPassword" type="password" autocomplete="current-password" maxlength="128" required>
+      <label class="field-label" for="password-new">新密码</label><input class="field" id="password-new" name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+      <label class="field-label" for="password-repeat">确认新密码</label><input class="field" id="password-repeat" name="confirmation" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+      <p class="inline-error" id="modal-error" role="alert"></p><button class="primary full" type="submit">保存新密码</button></form>`;
+  } else if (modal.type === 'close-account') {
+    title = '注销账号';
+    body = `<p class="modal-description">注销会清理账号资料、好友关系、绑定和登录凭据。对方已收到的正式消息仍可保留。</p>
+      <form id="close-account-form"><label class="field-label" for="close-account-id">完整 Typair ID</label>
+      <input class="field" id="close-account-id" name="confirmation" autocomplete="off" required>
+      <label class="field-label" for="close-account-password">当前密码</label>
+      <input class="field" id="close-account-password" name="currentPassword" type="password" autocomplete="current-password" required>
+      <p class="inline-error" id="modal-error" role="alert"></p><button class="danger-btn full" type="submit">确认注销账号</button></form>`;
   } else if (modal.type === 'privacy') {
     title = '文字的边界，由你知道';
     body = `<div class="profile-note"><strong>双人房间</strong>本次文字、草稿和附件只在客户端及服务端内存中临时保留，不进入长期聊天数据库和常规备份。任一方退出后，房间结束；离线设备在本地有效期到达时清除，返回前重新核验。后台宽限60秒、邀请码最长10分钟、房间最长24小时。<br><br><strong>好友聊天</strong>正式发送的消息按现有规则保存。实时草稿不会进入聊天历史。<br><br><strong>保护边界</strong>当前本地体验使用HTTP，尚无端到端加密。应用无法阻止对方拍照、截屏或自行记录。旧版本已落盘的房间数据及既有备份尚未物理删除，当前版本封存且不提供访问入口。</div><button class="secondary full" data-action="close-modal">知道了</button>`;
@@ -1164,24 +1196,58 @@ function renderModal() {
 
 function modalError(error) { const node = $('#modal-error'); if (node) node.textContent = apiError(error); else toast(apiError(error)); }
 
-async function findUsers() {
-  const input = $('#find-input'); if (!input) return;
-  const query = input.value.trim();
-  const results = $('#user-results');
-  if (!query) { results.innerHTML = '<p class="search-empty">输入昵称或账号，寻找想聊的人。</p>'; return; }
-  const thisModal = state.modal;
-  results.innerHTML = '<p class="search-empty">正在寻找…</p>';
+async function loadBlockedUsers(modal) {
+  const request = {};
+  modal.blockRequest = request;
   try {
-    const users = await api(`/users?query=${encodeURIComponent(query)}`);
-    if (state.modal !== thisModal || $('#find-input')?.value.trim() !== query) return;
-    const filtered = users.filter(u => u.id !== state.me.id);
-    results.innerHTML = filtered.length ? filtered.map(u => {
-      const friend = state.friends.some(f => f.id === u.id);
-      const pending = state.requests.outgoing.some(r => r.to.id === u.id && r.status === 'pending');
-      return `<div class="request-row">${avatar(u)}<span class="row-body"><span class="row-title">${h(u.nickname)}</span><span class="row-desc">@${h(u.username)}</span></span>${friend ? `<button class="tiny-btn" data-action="chat-friend" data-id="${h(u.id)}">聊天</button>` : pending ? '<span class="tag gray">已申请</span>' : `<button class="tiny-btn accept" data-action="request-friend" data-id="${h(u.id)}">添加</button>`}</div>`;
-    }).join('') : '<p class="search-empty">暂时没有找到，确认一下对方的账号。</p>';
-    const error = $('#modal-error'); if (error) error.textContent = '';
-  } catch (error) { if (state.modal === thisModal) { results.innerHTML = ''; modalError(error); } }
+    const { blocks } = await api('/safety/blocks');
+    if (state.modal === modal && modal.blockRequest === request) { modal.blocks = blocks; renderModal(); }
+  } catch (error) {
+    if (state.modal === modal && modal.blockRequest === request) modalError(error);
+  }
+}
+
+function handleBlocksChanged(peerId, blocked) {
+  if (blocked && state.active?.peer?.id === peerId) {
+    const id = state.active.id;
+    if (state.active.type === 'room') {
+      purgeRoom(id, '本次房间已结束，本机内容已清除。');
+    } else {
+      clearSentences(id); state.drafts.delete(id); state.peerDrafts.delete(id);
+      detailController?.abort(); ++navigationRevision;
+      chat.leave(); state.active = null; state.view = 'home';
+      state.bothPresent = false; state.peerPresent = false;
+      schedulePresence(); render();
+    }
+  }
+  refreshBootstrap({ quiet: true });
+  if (['blocked-users', 'block-user'].includes(state.modal?.type)) loadBlockedUsers(state.modal);
+}
+
+async function findUser(query) {
+  friendSearch?.abort();
+  const results = $('#user-results');
+  $('#modal-error').textContent = '';
+  if (!query) { results.innerHTML = '<p class="search-empty">请输入完整 Typair ID。</p>'; return; }
+  const controller = new AbortController();
+  friendSearch = controller;
+  results.innerHTML = '<p class="search-empty">正在搜索…</p>';
+  try {
+    const users = await api(`/users?query=${encodeURIComponent(query)}`, {signal:controller.signal});
+    if (controller.signal.aborted || !results.isConnected) return;
+    const user = users.find(candidate => candidate.username.toLowerCase() === query.toLowerCase());
+    if (!user) { results.innerHTML = '<p class="search-empty">未找到该 Typair ID。</p>'; return; }
+    const friend = state.friends.some(f => f.id === user.id);
+    const pending = state.requests.outgoing.some(r => r.to.id === user.id && r.status === 'pending');
+    const action = friend ? 'chat-friend' : 'request-friend';
+    const label = friend ? '聊天' : '添加';
+    results.innerHTML = `<div class="request-row">${avatar(user)}<span class="row-body"><span class="row-title">${h(user.nickname)}</span><span class="row-desc">@${h(user.username)}</span></span>${pending ? '<span class="tag gray">已申请</span>' : `<button class="tiny-btn ${friend ? '' : 'accept'}" data-action="${action}" data-id="${h(user.id)}">${label}</button>`}</div>`;
+    social.hydrate(results);
+  } catch (error) {
+    if (!controller.signal.aborted && results.isConnected) { results.replaceChildren(); modalError(error); }
+  } finally {
+    if (friendSearch === controller) friendSearch = null;
+  }
 }
 
 async function withBusy(button, callback) {
@@ -1277,12 +1343,23 @@ async function handleAction(button) {
     if (!validHomeTab(button.dataset.tab) || state.view === 'home' && state.tab === button.dataset.tab) return;
     rememberHome(); detailController?.abort(); navigationRevision += 1; closeModal(); social.closeEditor(); state.view = 'home'; state.tab = button.dataset.tab; state.settingsSection = ''; state.active = null; state.bothPresent = false; state.peerDrafts.clear(); social.cancel(); schedulePresence(); render(); return;
   }
+  if (action === 'open-settings') {
+    if (state.view !== 'social' || social.pageId !== state.me?.id) return;
+    navigationRevision++; social.cancel(); state.view = 'settings'; state.settingsSection = '';
+    render(); $('#settings-back')?.focus({preventScroll:true});
+    return;
+  }
   if (action === 'settings-section' || action === 'settings-back') {
-    if (state.view !== 'home' || state.tab !== 'settings') return;
+    if (state.view !== 'settings') return;
     const previous = state.settingsSection;
     const section = action === 'settings-section' ? button.dataset.section : '';
+    if (action === 'settings-back' && !previous) {
+      navigationRevision++; state.view = 'social'; social.render();
+      $('[data-action="open-settings"]')?.focus({preventScroll:true});
+      return;
+    }
     if (section === previous || section && !settingsCategory(section)) return;
-    rememberHome(); navigationRevision++;
+    navigationRevision++;
     state.settingsSection = section;
     render();
     $(section ? '#settings-back' : `#settings-category-${previous}`)?.focus({preventScroll:true});
@@ -1300,27 +1377,43 @@ async function handleAction(button) {
   if (action === 'join-room') {await requirePrivateRooms();if(!samePage())return;if (state.modal?.type === 'actions') closeModal(); openModal('join'); return; }
   if (action === 'edit-profile') { await social.action({dataset:{socialAction:'edit-profile'}}); return; }
   if (action === 'privacy' || action === 'about') { social.closeEditor(); openModal(action); return; }
-  if (action === 'presence-mode' || action === 'toggle-animations') {
+  if (action === 'close-account') { openModal(action); return; }
+  if (action === 'blocked-users') { openModal(action); await loadBlockedUsers(state.modal); return; }
+  if (action === 'block-user') {
+    chat.closeModal();
+    openModal(action, { userId: button.dataset.userId, name: button.dataset.userName });
+    await loadBlockedUsers(state.modal); return;
+  }
+  if (action === 'confirm-block' || action === 'unblock-user') {
+    const modal = state.modal, blocked = action === 'confirm-block';
+    if (!modal || !['block-user', 'blocked-users'].includes(modal.type) || blocked && modal.type !== 'block-user') return;
+    const userId = blocked ? modal.userId : button.dataset.userId;
+    const epoch = authEpoch;
+    await withBusy(button, async () => {
+      await api('/safety/blocks', { method: 'POST', body: { userId, blocked } });
+      if (epoch !== authEpoch) return;
+      if (state.modal === modal && modal.type === 'block-user') closeModal();
+      toast(blocked ? '已拉黑，可在拉黑名单中解除。' : '已解除拉黑。');
+      handleBlocksChanged(userId, blocked);
+    });
+    return;
+  }
+  if (action === 'change-password') { openModal('change-password'); return; }
+  if (action === 'presence-mode') {
     if (!state.me || accountSettingRequest) return;
     const mode = button.dataset.mode;
-    if (action === 'presence-mode' && (!['online','invisible','dnd'].includes(mode) || mode === presenceMode(state.me))) return;
+    if (!['online','invisible','dnd'].includes(mode) || mode === presenceMode(state.me)) return;
     const request = {};
     accountSettingRequest = request;
     try {
       await withBusy(button, async () => {
-        if (action === 'presence-mode') {
-          const profile = await api('/social/profile', {method:'POST', body:{presenceMode:mode}});
-          if (!current()) return;
-          state.me = {...state.me, presenceMode:profile.user.presenceMode};
-        } else {
-          const user = await api('/me', {method:'PATCH', body:{animations:state.me.animations === false}});
-          if (!current()) return;
-          state.me = {...state.me, animations:user.animations};
-        }
+        const profile = await api('/social/profile', {method:'POST', body:{presenceMode:mode}});
+        if (!current()) return;
+        state.me = {...state.me, presenceMode:profile.user.presenceMode};
         ++accountPresenceEpoch;
-        if (state.view === 'home' && state.tab === 'settings') render();
+        if (state.view === 'settings') render();
         updateConnection();
-        if (action === 'presence-mode') refreshBootstrap({quiet:true});
+        refreshBootstrap({quiet:true});
       });
     } finally {
       if (accountSettingRequest === request) accountSettingRequest = null;
@@ -1370,7 +1463,14 @@ async function handleAction(button) {
     } else if (action === 'chat-friend') {
       const conversation = await api('/conversations/friend', { method: 'POST', body: { userId: button.dataset.id } }); if (!samePage()) return; closeModal(); await openConversation(conversation.id); if (current()) refreshBootstrap({ quiet: true });
     } else if (action === 'request-friend') {
-      await api('/friends/requests', { method: 'POST', body: { userId: button.dataset.id } }); if (!current()) return; await refreshBootstrap({ quiet: true }); if (!current()) return; await findUsers(); if (current()) toast('好友申请已送达，等对方回应吧。');
+      await api('/friends/requests', { method: 'POST', body: { userId: button.dataset.id } });
+      if (!current()) return;
+      if (button.isConnected) {
+        button.insertAdjacentHTML('afterend', '<span class="tag gray">已申请</span>');
+        button.remove();
+      }
+      await refreshBootstrap({ quiet: true });
+      if (current()) toast('好友申请已送达，等对方回应吧。');
     } else if (action === 'accept-request' || action === 'reject-request') {
       await api(`/friends/requests/${encodeURIComponent(button.dataset.id)}/${action === 'accept-request' ? 'accept' : 'reject'}`, { method: 'POST', body: {} });
       if (!current()) return; await refreshBootstrap({ quiet: true }); if (!current()) return; if (state.modal?.type === 'requests') renderModal(); toast(action === 'accept-request' ? '已经成为好友，可以开始聊天了。' : '已拒绝这次好友申请。');
@@ -1401,7 +1501,7 @@ document.addEventListener('click', event => {
 
 document.addEventListener('submit', event => {
   const form = event.target;
-  if (!['auth-form','create-room-form','join-form','find-form','profile-form'].includes(form.id)) return;
+  if (!['auth-form','change-password-form','close-account-form','create-room-form','join-form','find-form','profile-form'].includes(form.id)) return;
   event.preventDefault();
   if (!form.reportValidity()) return;
   const values = Object.fromEntries(new FormData(form));
@@ -1415,7 +1515,7 @@ document.addEventListener('submit', event => {
       return;
     }
     const mode = state.authMode;
-    const payload = { username: values.username, password: values.password, consent:legalUI.receipt(), ...(mode === 'register' ? { nickname: values.nickname } : {}) };
+    const payload = { username: values.username, password: values.password, ...(mode === 'register' ? { nickname: values.nickname } : {}) };
     const epoch = authEpoch;
     state.authBusy = true;
     form.setAttribute('aria-busy', 'true');
@@ -1429,11 +1529,11 @@ document.addEventListener('submit', event => {
         if (epoch !== authEpoch) return;
         // Fade only after the service accepts the credentials. Keep the real
         // form mounted while waiting; no copied credentials or minimum delay.
-        const outgoing = result.user.animations !== false ? motion.animate($('.auth-body'), [{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(-6px)'}], {duration:140,fill:'forwards'}) : null;
+        const outgoing = motion.animate($('.auth-body'), [{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(-6px)'}], {duration:140,fill:'forwards'});
         if (outgoing) await outgoing.finished.catch(() => {});
         if (epoch !== authEpoch) return;
         state.token = result.token; state.me = result.user; state.loading = true; sessionStorage.setItem(tokenKey, result.token); authEpoch += 1; render();
-        await prepareAccountAccess();
+        await openSession();
       } catch (error) { if (epoch !== authEpoch) return; const node = $('#auth-error'); if (node) node.textContent = apiError(error); else toast(apiError(error)); }
       finally {
         state.authBusy = false;
@@ -1441,6 +1541,22 @@ document.addEventListener('submit', event => {
         modeButtons.forEach(button => { button.disabled = false; });
         form.querySelectorAll('input').forEach(input => { input.readOnly = false; });
       }
+    });
+  } else if (form.id === 'change-password-form') {
+    const { currentPassword, newPassword, confirmation } = values;
+    if (newPassword !== confirmation) { $('#modal-error').textContent = '两次输入的新密码不一致'; $('#password-repeat').focus(); return; }
+    const epoch = authEpoch;
+    withBusy(submit, async () => {
+      await api('/account/password', {method:'POST', body:{currentPassword,newPassword}});
+      if (epoch === authEpoch) await clearSession();
+      if (!state.token) toast('密码已修改，请重新登录。');
+    });
+  } else if (form.id === 'close-account-form') {
+    if (!confirm('确定注销账号？此操作无法撤销。')) return;
+    const epoch = authEpoch;
+    withBusy(submit, async () => {
+      await api('/account/close', { method: 'POST', body: values });
+      if (epoch === authEpoch) await clearSession();
     });
   } else if (form.id === 'create-room-form') {
     const epoch=authEpoch, modal=state.modal; withBusy(submit,async()=>{
@@ -1454,11 +1570,36 @@ document.addEventListener('submit', event => {
     withBusy(submit, async () => {
       const result = await api('/rooms/join', { method: 'POST', body: { privacyVersion:1,inviteCode: values.inviteCode.trim(), alias:values.alias||'' } }); if(epoch!==authEpoch||navigation!==navigationRevision||state.modal!==joinModal){if(epoch===authEpoch)api(`/conversations/${result.id}/end`,{method:'POST',body:{}}).catch(()=>{});return;} if(state.endedConversations.has(result.id)){if(roomMutation!==listMutationRevision)return;state.endedConversations.delete(result.id);} if (epoch !== authEpoch || navigation !== navigationRevision) return; closeModal(); await refreshBootstrap({ quiet: true }); if (epoch !== authEpoch || navigation !== navigationRevision) return; if (await openConversation(result.id)) toast('已申请加入，等待房主确认。');
     });
-  } else if (form.id === 'find-form') findUsers();
+  } else if (form.id === 'find-form') findUser(values.typairId.trim());
   else if (form.id === 'profile-form') { const epoch = authEpoch, modal = state.modal; withBusy(submit, async () => {
     const updated = await api('/me', { method: 'PATCH', body: { nickname: values.nickname.trim(), avatar: values.avatar.trim() } });
     if (epoch !== authEpoch) return; state.me = updated; if (state.modal === modal) closeModal(); render(); toast('新的样子，已经保存。');
   }); }
+});
+
+document.addEventListener('change', async event => {
+  const select = event.target;
+  if (select.id !== 'settings-online-visibility' || onlineVisibilityRequest) return;
+  const value = select.value;
+  if (!onlineVisibilityOptions.some(([option]) => option === value)) return;
+  const epoch = authEpoch;
+  const request = {value};
+  onlineVisibilityRequest = request;
+  select.disabled = true;
+  try {
+    const updated = await api('/social/profile', {method:'POST', body:{visibility:{online:value}}});
+    if (epoch !== authEpoch) return;
+    for (const profile of [social.ownProfile, social.profile]) {
+      if (profile?.user.id === updated.user.id) profile.visibility.online = updated.visibility.online;
+    }
+  } catch (error) {
+    if (epoch === authEpoch) toast(apiError(error));
+  } finally {
+    if (onlineVisibilityRequest === request) {
+      onlineVisibilityRequest = null;
+      if (state.view === 'settings' && state.settingsSection === 'status') render();
+    }
+  }
 });
 
 document.addEventListener('input', event => {
@@ -1468,7 +1609,11 @@ document.addEventListener('input', event => {
     $('#confirm-password')?.removeAttribute('aria-invalid');
   }
   if (input.id === 'chat-search' || input.id === 'contact-search') { if (!event.isComposing) updateNameSearch(input); }
-  else if (input.id === 'find-input') { clearTimeout(searchTimer); searchTimer = setTimeout(findUsers, 280); }
+  else if (input.id === 'find-input') {
+    friendSearch?.abort();
+    $('#user-results').replaceChildren();
+    $('#modal-error').textContent = '';
+  }
   else if (input.id === 'draft-input') { if (!state.composing && !event.isComposing) editDraft(input.value); }
   else if (input.id === 'invite-code') input.value = input.value.replace(/\D/g, '').slice(0, 6);
 });
@@ -1487,7 +1632,7 @@ document.addEventListener('compositionend', event => {
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && state.modal) { closeModal(); return; }
   const settingsBack = event.key === 'Escape' && !event.defaultPrevented && $('#settings-back');
-  if (settingsBack && !samePageUI.sheet && !legalUI.root && !safetyUI.root) {
+  if (settingsBack && !samePageUI.sheet) {
     event.preventDefault(); settingsBack.click(); return;
   }
   if (state.modal?.type === 'actions' && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
@@ -1576,8 +1721,6 @@ new HomeNavigation({root:app,state,swipes,blocked:()=>!!(state.modal||social.mod
 
 pageHistory = new PageHistory({
   closeOverlay(route){
-    if (legalUI.root && !legalUI.resolve) { legalUI.close(); return true; }
-    if (safetyUI.root) { safetyUI.close(); return true; }
     if (samePageUI.sheet) { samePageUI.close(); return true; }
     if(social.viewer.active){social.viewer.close();return true;}
     if(social.crop){social.closeCrop();return true;}
@@ -1590,27 +1733,36 @@ pageHistory = new PageHistory({
     rememberHome();
     detailController?.abort();social.cancel();closeModal();social.closeEditor(false);navigationRevision++;
     if(route.view==='home'){
-      const previous = state.settingsSection;
       state.view='home';state.tab=validHomeTab(route.tab)?route.tab:'chats';
-      state.settingsSection = state.tab === 'settings' && settingsCategory(route.settingsSection) ? route.settingsSection : '';
+      state.settingsSection = '';
       state.active=null;state.bothPresent=false;state.peerDrafts.clear();schedulePresence();render();
-      if (state.tab === 'settings') $(state.settingsSection ? '#settings-back' : `#settings-category-${previous}`)?.focus({preventScroll:true});
       return;
     }
-    if(route.view==='social'){state.active=null;await social.show('profile',route.profileId);return;}
+    if(route.view==='settings'){
+      const previous = state.settingsSection;
+      state.view = 'settings'; state.active = null;
+      state.settingsSection = settingsCategory(route.settingsSection) ? route.settingsSection : '';
+      render(); $(state.settingsSection ? '#settings-back' : `#settings-category-${previous}`)?.focus({preventScroll:true});
+      return;
+    }
+    if(route.view==='social'){
+      state.active=null;
+      if (state.view === 'settings' && social.pageId === route.profileId && social.profile) {
+        state.view = 'social'; social.render(); $('[data-action="open-settings"]')?.focus({preventScroll:true});
+      } else await social.show('profile',route.profileId);
+      return;
+    }
     if(state.conversations.some(conversation=>conversation.id===route.conversationId))await openConversation(route.conversationId,{history:route.view==='history'});
   }
 });
 
 async function start() {
-  await legalUI.require();
   state.token=sessionStorage.getItem(tokenKey)||'';
   if (!state.token) { state.loading = false; render(); return; }
   state.restoringSession = true; state.pageError = ''; render();
   const epoch = authEpoch;
   try {
-    await api('/account/consent',{method:'POST',body:legalUI.receipt()});
-    const user = await api('/me'); if (epoch !== authEpoch) return; state.me = user; await prepareAccountAccess();
+    const user = await api('/me'); if (epoch !== authEpoch) return; state.me = user; await openSession();
   } catch (error) {
     if (epoch !== authEpoch) return;
     if (error.status === 401) { await clearSession(); toast('请登录，打开你的交流空间。'); }
@@ -1619,17 +1771,10 @@ async function start() {
     if (epoch === authEpoch) { state.restoringSession = false; render(); }
   }
 }
-legalUI.onWithdraw=async()=>{await api('/account/consent/withdraw',{method:'POST',body:{}});await clearSession();};
-const safetyUI=new SafetyUI({api,state,onVerified:prepareAccountAccess,onLogout:async(revoke=true)=>{if(revoke)await api('/auth/logout',{method:'POST',body:{}}).catch(()=>{});await clearSession();},onGate:()=>{
-  ++accessEpoch;++navigationRevision;++bootstrapOwner;bootstrapRunning=false;bootstrapAgain=false;invalidateReferences();
-  state.accessReady=false;state.accessChecking=false;streamGeneration++;streamController?.abort();clearTimeout(reconnectTimer);clearInterval(heartbeatTimer);cancelDraftPublishing();state.connected=false;state.bothPresent=false;state.peerDrafts.clear();
-  for(const id of sentenceQueues.keys())clearSentences(id);detailController?.abort();chat.reset();social.reset();samePageUI.reset();closeModal();state.active=null;state.friends=[];state.conversations=[];state.requests={incoming:[],outgoing:[]};state.messages.clear();state.latest.clear();state.peerDrafts.clear();state.drafts.clear();state.view='home';state.loading=false;render();
-},onBlockChanged:async(id,blocked)=>{if(blocked&&state.active?.peer?.id===id){const conversationId=state.active.id;clearSentences(conversationId);state.drafts.delete(conversationId);state.peerDrafts.delete(conversationId);chat.leave();state.active=null;state.view='home';}await refreshBootstrap();}});
-async function prepareAccountAccess(){const epoch=authEpoch,token=state.token,check=++accessEpoch;if(!token||!state.me)return;state.accessChecking=true;state.accessReady=false;try{
-  const allowed=await safetyUI.check();if(epoch!==authEpoch||token!==state.token||check!==accessEpoch)return;state.accessReady=allowed;state.loading=false;state.pageError='';
-  if(allowed){safetyUI.close();await refreshBootstrap();if(epoch===authEpoch&&check===accessEpoch&&state.accessReady)connectStream();}
-}catch(error){if(epoch===authEpoch&&check===accessEpoch){state.accessReady=false;state.pageError=apiError(error);}}
-finally{if(epoch===authEpoch&&check===accessEpoch){state.restoringSession=false;state.accessChecking=false;render();if(state.pageError)safetyUI.error(state.pageError);}}}
+async function openSession() {
+  const epoch = authEpoch;
+  await refreshBootstrap();
+  if (epoch === authEpoch && state.token) connectStream();
+}
 fetch('/release-config.json',{cache:'no-store'}).then(response=>response.ok?response.json():null).then(config=>{if(config)releaseConfig=config;}).catch(()=>{});
-document.addEventListener('click',event=>{if(event.target.closest('[data-legal-withdraw]'))legalUI.withdraw().catch(error=>toast(apiError(error)));});
 start();

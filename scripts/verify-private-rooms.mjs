@@ -27,16 +27,13 @@ try{
   async function client(account){const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'zh-CN',reducedMotion:'reduce'});const page=await context.newPage();page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));await seedChatSession(page,account.token);await page.goto(origin);await page.locator('#brand-splash').waitFor({state:'detached'});await page.locator('#chat-search').waitFor();return page;}
   a=await client(owner);b=await client(guest);let room;
   await check('从创建、别名到申请确认的完整操作，未通过申请不能读取',async()=>{room=await joinRoom(owner,guest);assert.equal(await a.locator('.chat-identity h1').innerText(),'小雨');assert.equal(await b.locator('.chat-identity h1').innerText(),'青禾');await a.screenshot({path:resolve(output,'01-live-room.png')});});
-  await check('房间标题栏只有本次内容入口，隐私及举报仍可单独打开',async()=>{
+  await check('房间标题栏只有本次内容入口，房间说明可打开拉黑设置',async()=>{
     assert.equal(await a.locator('.chat-header-actions button').count(),1);
     await a.locator('.chat-header-actions').getByRole('button',{name:'本次内容',exact:true}).waitFor();
     await a.getByRole('button',{name:'房间与隐私'}).click();
-    await a.locator('#modal-root [data-safety="report-user"]').click();
-    await a.locator('.safety-overlay [data-safety-form="report"]').waitFor();
-    assert.equal(await a.locator('.safety-overlay [name="evidenceConsent"]').count(),0);
-    await a.locator('.safety-overlay header [data-safety="home"]').click();
-    await a.locator('.safety-overlay [data-safety="close"]').click();
-    await a.locator('#modal-root [data-action="close-modal"]').click();
+    await a.getByRole('button',{name:'拉黑设置',exact:true}).click();
+    await a.getByRole('button',{name:'拉黑',exact:true}).waitFor();
+    await a.getByRole('button',{name:'取消',exact:true}).click();
   });
   const secret='PRIVATE_WEB_'+randomUUID();
   await check('持续输入、自己先写和发送后临时回看，保持输入与滚动顺畅',async()=>{

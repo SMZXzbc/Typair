@@ -15,40 +15,31 @@ interface SentencePart {
 @Component
 export struct SentenceChallengePanel {
   @ObjectLink vm: ChatStore;
-  @Prop @Watch('roundChanged') gameId: string = '';
-  @Prop @Watch('roundChanged') revision: number = 0;
   @Prop completed: number = 0;
   @Prop @Watch('progressChanged') workCount: number = 0;
   @Prop compact: boolean = false;
-  @State gap: number = 0;
-  @State text: string = '';
   @State view: string = 'play';
   @State workLevel: number = 0;
   @State workId: string = '';
   @State replay: boolean = false;
-  private roundId: string = '';
   private input: TextAreaController = new TextAreaController();
   private chatInput: TextAreaController = new TextAreaController();
   private chatScroll: Scroller = new Scroller();
-
-  aboutToAppear(): void { this.roundChanged(); }
-
-  private roundChanged(): void {
-    if (this.roundId !== this.gameId) { this.roundId = this.gameId; this.text = ''; }
-    const last = this.vm.challengeGame?.last;
-    this.gap = last ? last.at + last.size : 0;
-  }
 
   private characters(): string[] { return Array.from(this.vm.challengeGame?.text || ''); }
   private mine(): boolean { return this.vm.challengeGame?.status === 'playing' && this.vm.challengeGame.myTurn; }
   private invited(): boolean { return this.vm.challengeGame?.invited === true; }
   private canPlay(): boolean { return this.vm.connected && this.vm.bothPresent && !this.vm.challengeBusy; }
+  private canAdvance(): boolean {
+    const game = this.vm.challengeGame;
+    return game?.status === 'won' || (game?.status === 'playing' && game.replay === true);
+  }
   private status(): string {
     const state = this.vm.challengeGame?.status;
     if (state === 'won') { return this.completed === this.vm.challengeTotal && !this.vm.challengeGame?.replay ? '50 关全部通关' : '通关成功'; }
     if (state === 'pending') {
       if (!this.invited()) { return '等待对方接受'; }
-      return this.vm.challengeGame?.replay ? '对方邀请你重玩本关' : '对方邀请你一起扩写';
+      return this.vm.challengeGame?.replay ? '对方邀请你重玩本关' : `对方邀请你一起扩写第 ${this.vm.challengeGame?.level} 关`;
     }
     if (!this.vm.bothPresent || !this.vm.connected) { return '等对方回到同页'; }
     return this.mine() ? '轮到你' : '轮到对方';
@@ -59,7 +50,7 @@ export struct SentenceChallengePanel {
     const chars = this.characters();
     const last = this.vm.challengeGame?.last;
     for (let index = 0; index <= chars.length; index++) {
-      if (this.mine() && index === this.gap) { parts.push({ key: 'caret', text: '│', caret: true, added: false }); }
+      if (this.mine() && index === this.vm.challengeGap) { parts.push({ key: 'caret', text: '│', caret: true, added: false }); }
       if (index < chars.length) {
         parts.push({ key: 'letter-' + index, text: chars[index], caret: false, added: !!last && index >= last.at && index < last.at + last.size });
       }
@@ -68,8 +59,8 @@ export struct SentenceChallengePanel {
   }
 
   private async add(): Promise<void> {
-    const sent = await this.vm.playChallenge('turn',this.gap,this.text);
-    if (sent) { this.text = ''; this.input.stopEditing(); }
+    const sent = await this.vm.playChallenge('turn',this.vm.challengeGap,this.vm.challengeText);
+    if (sent) { this.input.stopEditing(); }
   }
 
   private progressChanged(): void { if (this.view === 'works') { this.vm.loadChallengeWorks(); } }
@@ -168,9 +159,9 @@ export struct SentenceChallengePanel {
 
   private chooseLevel(level: number): void {
     if (level <= this.completed) { this.chooseView('works',level); }
-    else {
+    else if (!this.canAdvance() || this.canPlay()) {
       this.chooseView('play');
-      if (this.vm.challengeGame?.status === 'won' && this.canPlay()) { this.vm.playChallenge('next'); }
+      if (this.canAdvance()) { this.vm.playChallenge('next'); }
     }
   }
 
@@ -188,6 +179,9 @@ export struct SentenceChallengePanel {
         Text('关卡').fontSize(14).fontColor(Paper.ink).layoutWeight(1)
         Text('已通关 ' + this.completed + ' / ' + this.vm.challengeTotal).fontSize(12).fontColor(Paper.muted)
       }.width('100%')
+      if (this.canAdvance() && this.completed < this.vm.challengeTotal && (!this.vm.connected || !this.vm.bothPresent)) {
+        Text(this.vm.challengeGame?.replay ? '等对方回到同页后，就可以邀请进入下一关。' : '等对方回到同页后，就可以切换关卡。').fontSize(12).fontColor(Paper.muted).width('100%')
+      }
       Grid() {
         ForEach(Array.from({length:this.vm.challengeTotal},(_value: object,index: number) => index+1), (level: number) => {
           GridItem() {
@@ -201,7 +195,8 @@ export struct SentenceChallengePanel {
             }.width('100%').height(44).padding(0).backgroundColor(level <= this.completed+1 ? Paper.field : Color.Transparent)
               .borderRadius(8).border({width:1,color:level === this.completed+1 ? Paper.purple : Paper.line})
               .accessibilityText('第 ' + level + ' 关，' + (level <= this.completed ? '已通关' : level === this.completed+1 ? '可玩' : '未解锁'))
-              .enabled(level <= this.completed+1).onClick(() => { this.chooseLevel(level); })
+              .enabled(level <= this.completed || (level === this.completed+1 && (!this.canAdvance() || this.canPlay())))
+              .onClick(() => { this.chooseLevel(level); })
           }
         }, (level: number) => String(level))
       }.columnsTemplate('1fr 1fr 1fr 1fr 1fr').columnsGap(5).rowsGap(5).height('100%').layoutWeight(1)
@@ -217,11 +212,14 @@ export struct SentenceChallengePanel {
       }.width('100%')
       if (this.workLevel) {
         Button('邀请重玩第 ' + this.workLevel + ' 关').fontSize(12).height(37).backgroundColor(Paper.purple).fontColor(Color.White)
-          .enabled(this.vm.challengeGame?.status === 'won' && this.canPlay()).onClick(() => { this.inviteReplay(); })
+          .enabled((this.vm.challengeGame?.status === 'playing' || this.vm.challengeGame?.status === 'won') && this.canPlay())
+          .onClick(() => { this.inviteReplay(); })
         if (this.vm.challengeError) { Text(this.vm.challengeError).fontSize(12).fontColor('#99516B').width('100%') }
-        else if (this.vm.challengeGame?.status === 'playing') { Text('本局结束后就可以邀请重玩。').fontSize(12).fontColor(Paper.muted).width('100%') }
         else if (this.vm.challengeGame?.status === 'pending') { Text('正在等待邀请结果。').fontSize(12).fontColor(Paper.muted).width('100%') }
         else if (!this.vm.connected || !this.vm.bothPresent) { Text('等对方回到同页就可以邀请。').fontSize(12).fontColor(Paper.muted).width('100%') }
+        else if (this.vm.challengeGame?.status === 'playing') {
+          Text('对方接受后，当前关卡的未通关进度将被清除。').fontSize(12).fontColor(Paper.muted).width('100%')
+        }
       }
       if (this.vm.challengeWorksError) {
         Text(this.vm.challengeWorksError).fontSize(12).fontColor(Paper.muted).width('100%')
@@ -298,7 +296,7 @@ export struct SentenceChallengePanel {
   @Builder
   arrow(label: string, description: string, direction: number, enabled: boolean) {
     Button(label).fontSize(18).width(42).height(37).padding(0).borderRadius(8).backgroundColor(Paper.field)
-      .fontColor(Paper.purple).accessibilityText(description).enabled(enabled && this.canPlay()).onClick(() => { this.gap += direction; })
+      .fontColor(Paper.purple).accessibilityText(description).enabled(enabled && this.canPlay()).onClick(() => { this.vm.challengeGap += direction; })
   }
 
   build() {
@@ -330,8 +328,8 @@ export struct SentenceChallengePanel {
         }.width('100%').layoutWeight(1).align(Alignment.TopStart)
         Row({space:6}) {
           if (this.mine()) {
-            this.arrow('←','插入光标左移',-1,this.gap > 0)
-            this.arrow('→','插入光标右移',1,this.gap < this.characters().length)
+            this.arrow('←','插入光标左移',-1,this.vm.challengeGap > 0)
+            this.arrow('→','插入光标右移',1,this.vm.challengeGap < this.characters().length)
           }
           Blank()
           Button('回到聊天').fontSize(12).height(37).fontColor(Paper.purple).backgroundColor(Color.Transparent).onClick(() => {
@@ -352,12 +350,15 @@ export struct SentenceChallengePanel {
           Text(this.status()).fontSize(12).fontColor(Paper.muted)
         }.width('100%')
         if (this.vm.challengeGame?.status === 'playing') {
-          TextArea({text:this.text,placeholder:'接着写…',controller:this.input}).maxLength(12).width('100%').layoutWeight(1)
+          TextArea({text:this.vm.challengeText,placeholder:'接着写…',controller:this.input}).maxLength(12).width('100%').layoutWeight(1)
             .backgroundColor(Color.Transparent).fontFamily(writingFamily('hand')).fontSize(22).fontColor(Paper.ink)
             .padding(0).accessibilityText('扩写内容').enabled(this.mine() && this.canPlay())
-            .onChange((value: string) => { this.text = value; this.vm.challengeError = ''; })
+            .onChange((value: string) => { this.vm.challengeText = value; this.vm.challengeError = ''; })
         } else { Blank() }
         if (this.vm.challengeError) { Text(this.vm.challengeError).fontSize(12).fontColor('#99516B').width('100%') }
+        if (this.invited() && this.vm.challengeGame?.replacesActiveGame) {
+          Text('接受后，当前这局扩写的进度将被清除。').fontSize(12).fontColor(Paper.muted).width('100%')
+        }
         Row({space:7}) {
           Blank()
           if (this.vm.challengeGame?.status === 'pending') {
@@ -373,12 +374,12 @@ export struct SentenceChallengePanel {
                 .onClick(() => { this.chooseView('works',this.vm.challengeGame?.level || this.completed,this.vm.challengeGame?.id || ''); })
             }
             if (this.completed < this.vm.challengeTotal) {
-              Button('下一关').fontSize(13).height(39).backgroundColor(Paper.purple).fontColor(Color.White)
+              Button(this.vm.challengeGame?.replay ? '邀请进入下一关' : '下一关').fontSize(13).height(39).backgroundColor(Paper.purple).fontColor(Color.White)
                 .enabled(this.canPlay()).onClick(() => { this.vm.playChallenge('next'); })
             }
           } else {
             Button('补上').fontSize(13).height(39).backgroundColor(Paper.purple).fontColor(Color.White)
-              .enabled(this.canPlay() && this.mine() && !!this.text.trim()).onClick(() => { this.add(); })
+              .enabled(this.canPlay() && this.mine() && !!this.vm.challengeText.trim()).onClick(() => { this.add(); })
           }
         }.width('100%').height(43)
       }.width('100%').layoutWeight(1).padding({left:17,right:17,bottom:8})

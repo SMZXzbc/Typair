@@ -27,7 +27,6 @@ export struct HistoryEntry {
   @Builder
   messageMenu() {
     Menu() {
-      if(!this.own){MenuItem({content:this.vm.current?.type==='room'?'举报与拉黑':'举报此条消息'}).onClick(()=>{this.vm.safety.report(this.vm.current?.peer || null,this.vm.current?.id || '',this.vm.current?.type==='room',this.message.id);})}
       if(this.vm.current?.type!=='room'&&this.message.text) {MenuItem({content:'复制文字'}).onClick(() => {pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN,this.message.text)).catch(() => {this.vm.notice='暂时无法复制，请重试';});})}
       if(this.vm.current?.status==='active') {
         if(this.vm.current?.type!=='room'&&this.message.stickerId && ownSticker(this.message.stickerId)) {MenuItem({content:this.vm.chatPreferences.favoriteStickers.includes(this.message.stickerId)?'取消收藏贴纸':'收藏贴纸'}).onClick(() => {this.vm.action(async () => {await this.vm.favoriteSticker(this.message.stickerId || '');});})}

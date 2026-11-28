@@ -18,7 +18,7 @@ export class ProfileUI {
     this.mediaObserver=new IntersectionObserver(entries=>{for(const entry of entries){const img=entry.target;if(entry.isIntersecting&&img.isConnected){this.visibleImages.set(img,img.dataset.mediaId);this.loadThumbnail(img);}else this.visibleImages.delete(img);}this.retainMedia();},{rootMargin:'120px'});
     document.addEventListener('click',event=>{
       if(!event.target.closest('.calendar-day'))closeCalendarDetail();
-      const img=event.target.closest('img[data-media-view]');if(img){event.preventDefault();event.stopImmediatePropagation();this.viewImage(img);return;}const button=event.target.closest('[data-social-action]');if(button){event.preventDefault();event.stopPropagation();this.action(button).catch(error=>this.showError(error));}else if(event.target.closest('.profile-hero')?.querySelector('.profile-cover:not(:disabled)')){this.openProfilePhoto(this.profile,'cover');}
+      const img=event.target.closest('img[data-media-view]');if(img){event.preventDefault();event.stopImmediatePropagation();this.viewImage(img);return;}const button=event.target.closest('[data-social-action]');if(button){event.preventDefault();event.stopPropagation();this.action(button).catch(error=>this.showError(error));}else if(!event.target.closest('button')&&event.target.closest('.profile-hero')?.querySelector('.profile-cover:not(:disabled)')){this.openProfilePhoto(this.profile,'cover');}
     });
     document.addEventListener('scroll',event=>{
       if(event.target instanceof Element&&event.target.matches('.calendar-scroll'))closeCalendarDetail(event.target);
@@ -136,8 +136,8 @@ export class ProfileUI {
     const facts = [display.gender !== false && p.gender ? this.h(p.gender) : '', display.age !== false && p.age !== null && p.age !== undefined ? `${this.h(p.age)} 岁` : '', ...['school','region','occupation'].filter(key => display[key] && p[key]).map(key => this.h(p[key]))].filter(Boolean);
     return `<section class="social-scroll profile-page profile-hub" aria-label="${own ? '我的主页' : `${this.h(u.nickname)}的主页`}">
       <div class="profile-hero">
-      ${preview ? '' : `<header class="profile-cover-tools">${this.btn('back', this.icon('back'), 'aria-label="关闭个人主页"', 'profile-close')}<h1>${own ? '我的主页' : '个人主页'}</h1><div>${own ? this.btn('edit-profile', `${this.icon('edit')}<span>编辑主页</span>`, '', 'profile-edit-button') : ''}</div></header>`}
-      <button type="button" class="profile-cover${p.coverMediaId ? ' has-cover' : ''}" ${preview?'tabindex="-1" disabled':'data-social-action="profile-photo" data-kind="cover" aria-label="查看背景图"'}>${this.image(p.coverMediaId, '', '个人封面',true)}</button>
+      <div class="profile-hero-content">
+      ${preview ? '' : `<header class="profile-cover-tools">${this.btn('back', this.icon('back'), 'aria-label="关闭个人主页"', 'profile-close')}<h1>${own ? '我的主页' : '个人主页'}</h1><div>${own ? `${this.btn('edit-profile', `${this.icon('edit')}<span>编辑主页</span>`, '', 'profile-edit-button')}<button type="button" class="profile-close profile-settings-button" data-action="open-settings" aria-label="设置" title="设置">${this.icon('settings')}</button>` : ''}</div></header>`}
       <section class="profile-summary-card" aria-label="个人资料">
         <div class="profile-identity">${preview?this.person({...u,avatarMediaId:p.avatarMediaId},'large'):this.btn('profile-photo',this.person({...u,avatarMediaId:p.avatarMediaId},'large'),'data-kind="avatar" aria-label="查看头像"','profile-avatar-open')}<div class="profile-identity-copy"><h2>${this.h(u.nickname)}</h2><p class="profile-account-id">Typair ID：${this.h(u.username)}</p>${network}</div></div>
         ${p.bio ? `<p class="profile-bio">${this.h(p.bio)}</p>` : own && !preview ? '<p class="profile-bio-placeholder">用一句话介绍自己</p>' : ''}
@@ -146,8 +146,10 @@ export class ProfileUI {
         ${p.chatPreferences ? `<div class="profile-preferences"><strong>和我聊天时</strong><p>${this.h(p.chatPreferences)}</p></div>` : ''}
       </section>
       </div>
+      <button type="button" class="profile-cover${p.coverMediaId ? ' has-cover' : ''}" ${preview?'tabindex="-1" disabled':'data-social-action="profile-photo" data-kind="cover" aria-label="查看背景图"'}>${this.image(p.coverMediaId, '', '个人封面',true)}</button>
+      </div>
       ${profileBody(this,p,preview)}
-      ${!own&&!preview&&!p.isFriend?`<button class="text-btn safety-profile-entry" data-safety="report-user" data-user-id="${this.h(u.id)}" data-user-name="${this.h(u.nickname)}">举报与拉黑</button>`:''}
+      ${!own&&!preview?`<button type="button" class="text-btn block-profile-entry" data-action="block-user" data-user-id="${this.h(u.id)}" data-user-name="${this.h(u.nickname)}">拉黑设置</button>`:''}
     </section>`;
   }
   async loadOwnProfile() {

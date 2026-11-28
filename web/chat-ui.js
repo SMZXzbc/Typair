@@ -122,9 +122,11 @@ export class ChatUI {
     if(c.admission==='pending')return '<header class="topbar live-topbar chat-topbar chat-centered"><button class="icon-btn" data-action="confirm-end" aria-label="取消加入">'+this.icon('back')+'</button><div class="chat-identity"><h1>等待房主确认</h1></div><span class="chat-header-spacer"></span></header>';
     const room = c.type === 'room';
     const invite = !history && c.type === 'friend' && c.status === 'active';
+    const avatar = this.avatar(c.peer);
     return `<header class="topbar live-topbar chat-topbar chat-centered${invite ? ' has-invite' : ''}">
       ${room ? `<button type="button" class="icon-btn" data-action="confirm-end" aria-label="退出房间">${this.icon('logout')}</button>` : ''}
-      <div class="chat-identity">${this.avatar(c.peer)}<div class="heading">
+      ${invite ? `<button type="button" class="icon-btn chat-interaction-settings" data-action="same-page-inbox" aria-label="互动设置" aria-haspopup="dialog" title="互动设置">${this.icon('sliders')}</button>` : ''}
+      <div class="chat-identity">${history ? avatar : `<span class="chat-presence-avatar" aria-hidden="true">${avatar}<span class="chat-arrival-ring"></span><span class="chat-presence-pair"></span></span>`}<div class="heading">
         <h1>${this.h(c.peer?.nickname || c.title || '双人房间')}</h1>
         ${history ? `<p class="chat-history-label">${room ? '本次内容 · 退出后清除' : '聊天记录'}</p>` : '<div id="presence" class="chat-presence"><i class="presence-light"></i><span id="presence-label"></span></div>'}
       </div></div>
@@ -134,7 +136,10 @@ export class ChatUI {
       </div>
     </header>`;
   }
-  safetyEntry(messageId=''){const c=this.state.active;if(!c?.peer)return '';return `<button class="secondary full" data-safety="report-user" data-user-id="${this.h(c.peer.id)}" data-user-name="${this.h(c.peer.nickname)}" data-conversation-id="${this.h(c.id)}" data-room="${c.type==='room'}" data-message-id="${c.type==='room'?'':this.h(messageId)}">${messageId&&c.type!=='room'?'举报此条消息':'举报与拉黑'}</button>`;}
+  blockEntry() {
+    const peer = this.state.active?.peer;
+    return peer ? `<button type="button" class="secondary full" data-action="block-user" data-user-id="${this.h(peer.id)}" data-user-name="${this.h(peer.nickname)}">拉黑设置</button>` : '';
+  }
   liveHTML() {
     const c = this.state.active, d = this.getDraft();
     if(c.admission==='pending') return this.headerHTML()+'<section class="room-waiting"><span class="room-waiting-mark">'+this.icon('shield')+'</span><h2>等待房主确认</h2><p>通过确认后，才会展示本次内容。<br>申请在60秒后到期。</p><button class="secondary" data-action="confirm-end">取消加入</button></section>';
@@ -150,7 +155,11 @@ export class ChatUI {
         <div class="chat-peer-scroll" id="chat-peer-scroll"><div class="live-text" id="peer-text"></div></div>
         ${this.button('new-peer','查看新内容','有新内容','id="chat-new-peer" hidden')}
       </section>
-      ${this.challenge?.peerHTML() || ''}<div class="writing-seam"><i aria-hidden="true"></i><span class="paper-seam-quote" aria-hidden="true">“</span><i aria-hidden="true"></i></div>${this.challenge?.chatHTML() || ''}
+      ${this.challenge?.peerHTML() || ''}<div class="writing-seam" aria-hidden="true">
+        <span class="writing-seam-rail"><span class="writing-seam-sweep"></span></span>
+        <span class="writing-seam-center"><i></i><span class="paper-seam-quote">“</span><i></i></span>
+        <span class="writing-seam-rail"><span class="writing-seam-sweep"></span></span>
+      </div>${this.challenge?.chatHTML() || ''}
       <section class="writing-panel self-panel" id="self-panel" aria-label="我的文字区域">
         <span id="self-status" class="chat-screen-reader-status" role="status"></span>
         ${c.type==='room'?'<button type="button" class="room-sharing-toggle" data-action="toggle-room-sharing" aria-pressed="false">自己先写</button>':''}
@@ -195,6 +204,7 @@ export class ChatUI {
     this.renderPicker();this.renderOwnMarks();
   }
   route() {
+    if (this.state.view !== 'live') this.updateSamePagePresence(false);
     if (this.state.view !== 'live') this.challenge?.sync();
     if (this.state.view !== 'live' && this.state.view !== 'history') { this.leave(); return; }
     if (this.conversation && this.conversation !== this.state.active?.id) this.leave();
@@ -207,6 +217,49 @@ export class ChatUI {
     for (const layout of ['duo','context','paper']) shell.classList.toggle(`layout-${layout}`, layout === 'paper');
     this.renderContext();this.applyWritingStyle();
   }
+  updateSamePagePresence(together) {
+    const id = together ? this.state.active.id : null;
+    const previous = this.samePageConversation;
+    this.samePageConversation = id;
+    const avatar = $('.chat-presence-avatar', this.app), seam = $('.writing-seam', this.app);
+    avatar?.classList.toggle('same-page-present', together);
+    seam?.classList.toggle('same-page-present', together);
+    if (!id && previous) {
+      this.motion.cancelTree(avatar);
+      this.motion.cancelTree(seam);
+      this.clearEffects();
+    }
+    if (!id || previous === id) return;
+
+    // The SSE event and the presence response can report the same arrival.
+    // Track that transition independently of the DOM and any live-page rerender.
+    const sweeps = seam ? all('.writing-seam-sweep', seam) : [];
+    sweeps.forEach((sweep, index) => {
+      const direction = index === 0 ? 1 : -1;
+      this.motion.animate(sweep, [
+        { transform: `translateX(${-100 * direction}%)`, opacity: 0 },
+        { opacity: 1, offset: .18 },
+        { transform: `translateX(${95 * direction}%)`, opacity: 1, offset: .76 },
+        { transform: `translateX(${125 * direction}%)`, opacity: 0 }
+      ], { duration: 570 });
+    });
+    this.motion.animate(seam?.querySelector('.writing-seam-center'), [
+      { opacity: .48, filter: 'none', offset: 0 },
+      { opacity: .48, filter: 'none', offset: .48 },
+      { opacity: 1, filter: 'drop-shadow(0 0 4px var(--same-page-glow))', offset: .66 },
+      { opacity: 1, filter: 'none' }
+    ], { duration: 780, easing: 'linear' });
+    this.motion.animate(avatar?.querySelector('.chat-arrival-ring'), [
+      { opacity: 0, boxShadow: '0 0 0 0 transparent', offset: 0 },
+      { opacity: 0, boxShadow: '0 0 0 0 transparent', offset: .39 },
+      { opacity: 1, boxShadow: '0 0 0 3px var(--same-page-glow-soft)', offset: .67 },
+      { opacity: 1, boxShadow: '0 0 0 7px transparent' }
+    ], { duration: 780, easing: 'linear' });
+    this.motion.animate(avatar?.querySelector('.chat-presence-pair'), [
+      { opacity: 0, transform: 'scale(.76)', offset: 0 },
+      { opacity: 0, transform: 'scale(.76)', offset: .54 }, { opacity: 1, transform: 'scale(1)' }
+    ], { duration: 780, easing: 'linear' });
+  }
   update() {
     this.challenge?.sync();
     if (this.state.view !== 'live' || !this.state.active || this.state.active.admission === 'pending') return;
@@ -217,13 +270,8 @@ export class ChatUI {
     const together = s.bothPresent && s.connected && visible && c.status === 'active';
     const presence = $('#presence'), label = $('#presence-label');
     if (label) label.textContent = c.status === 'ended' ? '已结束 · 历史保留' : !s.connected ? '连接中 · 共享已暂停' : !c.peer ? '等待加入' : together ? s.peerSharing === false && !this.challenge?.open && !this.challenge?.peerVisit ? '此刻都在 · 私密起草' : '此刻都在' : c.peerOnline === true ? c.peer?.presence === 'dnd' ? '勿扰' : '在线' : c.peerOnline === false ? '暂未在线' : '对方不在本页';
-    const wasTogether = presence?.classList.contains('together'); presence?.classList.toggle('together', together);
-    if(wasTogether&&!together){this.motion.cancelTree($('.chat-topbar .avatar'));this.clearEffects();}
-    if (together && !wasTogether) this.motion.animate($('.chat-topbar .avatar'),[
-      {boxShadow:'0 0 0 0 rgba(143,123,210,.25)'},
-      {boxShadow:'0 0 0 7px rgba(143,123,210,.08)',offset:.7},
-      {boxShadow:'0 0 0 10px rgba(143,123,210,0)'}
-    ],{duration:520});
+    presence?.classList.toggle('together', together);
+    this.updateSamePagePresence(together && !!c.peer);
     const peer = $('#peer-text'); if (!peer) return;
     const draft = together && s.peerSharing !== false ? s.peerDrafts.get(c.id) : null, last = c.peer ? this.latestFor(c.peer.id) : null;
     const contentKey = draft ? `draft:${draft.clientId}` : `message:${last?.id || ''}:${JSON.stringify(last?.reactions || [])}`;
@@ -405,7 +453,7 @@ export class ChatUI {
   findMessage(id) { return this.recent.find(m => m.id === id) || this.state.messages.get(this.state.active.id)?.find(m => m.id === id) || [...(this.state.latest.get(this.state.active.id)?.values() || [])].find(m => m.id === id); }
   historyMenu(id){
     const message=this.findMessage(id);if(!message||this.state.view!=='history')return;
-    this.openModal('这条记录',`<div class="history-message-menu">${message.text&&this.state.active?.type!=='room'?this.button('copy-history-text','复制文字','复制文字',`class="secondary full" data-id="${this.h(id)}"`):''}${this.state.active?.status==='active'?this.messageActions(message):''}${this.state.active?.type!=='room'&&message.stickerId&&stickerOf(message.stickerId)?this.button('received-sticker','查看与收藏贴纸','查看与收藏贴纸',`class="secondary full" data-sticker="${this.h(message.stickerId)}"`):''}${message.senderId!==this.state.me?.id?this.safetyEntry(message.id):''}<small>操作不会更改消息内容</small></div>`);
+    this.openModal('这条记录',`<div class="history-message-menu">${message.text&&this.state.active?.type!=='room'?this.button('copy-history-text','复制文字','复制文字',`class="secondary full" data-id="${this.h(id)}"`):''}${this.state.active?.status==='active'?this.messageActions(message):''}${this.state.active?.type!=='room'&&message.stickerId&&stickerOf(message.stickerId)?this.button('received-sticker','查看与收藏贴纸','查看与收藏贴纸',`class="secondary full" data-sticker="${this.h(message.stickerId)}"`):''}<small>操作不会更改消息内容</small></div>`);
   }
   chooseHistoryDay(day=''){
     this.openModal('按日期查找',`<label class="history-date-label">选择聊天日期<input id="history-date" type="date" min="1970-01-01" max="${historyDay(new Date().toISOString())}" value="${/^\d{4}-\d{2}-\d{2}$/.test(day)?day:historyDay(new Date().toISOString())}"></label>${this.button('confirm-history-date','查找当天的聊天','查找记录','class="primary full"')}<p id="history-date-error" class="inline-error" role="status"></p>`);
@@ -657,6 +705,7 @@ export class ChatUI {
     if(this.conversation===id){this.leave();this.recent=[];this.expressions=[];this.codewords=[];this.conversation='';}
   }
   leave() {
+    this.updateSamePagePresence(false);
     cancelAnimationFrame(this.peerFollowFrame);this.peerFollowing=true;this.peerScrollTarget=null;this.lastPeerSelection='';
     this.editorObserver?.disconnect();this.penOpen=false;this.penDismissed='';this.selection=[0,0];
     this.historyInteraction.cancel();

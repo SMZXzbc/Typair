@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { browserRuntime } from './browser-runtime.mjs';
-import { LEGAL_VERSION } from '../server/legal.mjs';
 import { editProfileFields } from './profile-qa.mjs';
 import { createQaReport, flushBrowserTasks } from './qa-harness.mjs';
 
@@ -35,10 +34,9 @@ async function client(account, viewport = { width: 390, height: 844 }) {
   contexts.push(context);
   const page = await context.newPage(); page.setDefaultTimeout(12000);
   page.on('pageerror', error => errors.push(error.message));
-  await page.addInitScript(({ token, version }) => {
+  await page.addInitScript(({token}) => {
     sessionStorage.setItem('chat-ing:single:token', token);
-    localStorage.setItem('typair:legal-consent', JSON.stringify({policyVersion:version,termsVersion:version,ageBand:'adult',privacy:true,terms:true,acceptedAt:new Date().toISOString()}));
-  }, { token: account.token, version: LEGAL_VERSION });
+  }, { token: account.token });
   await page.goto(origin); await page.locator('#brand-splash').waitFor({ state: 'detached' });
   await homeReady(page); return page;
 }
@@ -136,24 +134,48 @@ try {
     await a.keyboard.press('Escape'); await menu(a).waitFor({ state: 'detached' });
     assert.ok(await action(a, 'open-actions').evaluate(node => document.activeElement === node));
   });
-  await record('加号添加好友入口可真实搜索账号并返回消息页', async () => {
+  await record('添加好友仅在提交时按完整 Typair ID 精确查找', async () => {
     await menuAction(a, 'find-friend');
-    await a.getByLabel('搜索用户', { exact: true }).fill(accountC.user.username);
-    await a.locator(`[data-action="request-friend"][data-id="${accountC.user.id}"]`).waitFor();
+    const input = a.getByLabel('完整 Typair ID', { exact: true });
+    const search = a.locator('#find-form').getByRole('button', { name: '搜索' });
+    const results = a.locator('#user-results');
+    const queries = [];
+    const observe = request => { const url = new URL(request.url()); if (url.pathname === '/api/users') queries.push(url.searchParams.get('query')); };
+    a.on('request', observe);
+    await input.fill(accountC.user.username[0]);
+    await a.waitForTimeout(400);
+    assert.deepEqual(queries, []);
+    assert.equal(await results.locator('.request-row').count(), 0);
+    await search.click();
+    await results.getByText('未找到该 Typair ID。').waitFor();
+    await input.fill(accountC.user.nickname);
+    await search.click();
+    await results.getByText('未找到该 Typair ID。').waitFor();
+    await input.fill(accountC.user.username);
+    assert.equal(await results.textContent(), '');
+    await search.click();
+    await results.locator(`[data-action="request-friend"][data-id="${accountC.user.id}"]`).waitFor();
+    assert.equal(await results.locator('.request-row').count(), 1);
+    assert.deepEqual(queries, [accountC.user.username[0], accountC.user.nickname, accountC.user.username]);
+    await input.fill(accountC.user.username.slice(0, -1));
+    assert.equal(await results.locator('.request-row').count(), 0);
+    a.off('request', observe);
     await action(a, 'close-modal').first().click(); await homeReady(a);
   });
   await record('通过加号真实创建房间，另一客户端通过邀请码加入', async () => {
     await menuAction(a, 'create-room');
+    await a.locator('#create-room-form button[type="submit"]').click();
     roomCode = (await a.locator('.invite-code').textContent()).trim(); assert.match(roomCode, /^\d{6}$/);
     await action(a, 'close-modal').first().click();
     await menuAction(b, 'join-room');
-    await b.getByLabel('房间邀请码', { exact: true }).fill(roomCode);
-    await b.getByRole('button', { name: '进入双人房间', exact: false }).click();
+    await b.getByLabel('6 位邀请码', { exact: true }).fill(roomCode);
+    await b.getByRole('button', { name: '申请加入', exact: false }).click();
+    await action(a, 'accept-room-request').click();
     await a.getByLabel('实时输入', { exact: true }).waitFor();
     await b.getByLabel('实时输入', { exact: true }).waitFor();
-    const bootstrap = await api('/bootstrap', accountB);
-    assert.ok(bootstrap.conversations.some(value => value.inviteCode === roomCode && value.peer.id === accountA.user.id));
-    await backHome(a); await backHome(b);
+    await action(a, 'confirm-end').first().click();
+    await action(a, 'end-room').click();
+    await homeReady(a); await homeReady(b);
   });
   await record('消息页只按会话显示名筛选，聊天始终只出现一次', async () => {
     await a.locator('#chat-search').fill('慢慢说');
@@ -189,9 +211,10 @@ try {
     await ownProfile(a); await a.locator('[data-social-action="calendar-range"][data-range="year"]').click();
     assert.ok(await a.locator('.calendar-week').count() >= 53);
     assert.equal(await social(a, 'author-feed').count(),0); assert.equal(await social(a, 'notifications').count(),0);
-    await backHome(a);
-    await a.locator('[data-tab="settings"]').click(); await a.locator('[data-action="settings-section"][data-section="general"]').click();
-    await a.getByRole('switch', { name: '界面动画' }).waitFor(); await a.getByRole('button', { name: '返回设置' }).click();
+    await action(a, 'open-settings').click();
+    await a.getByRole('heading', { name: '设置', exact: true }).waitFor();
+    await a.getByRole('button', { name: '关于 Typair' }).waitFor();
+    await a.getByRole('button', { name: '返回我的主页' }).click();
     await backHome(a); assert.equal(await action(a, 'create-room').count(), 0);
   });
   await record('断网与恢复更新同一顶部在线状态，不添加重复状态栏', async () => {
@@ -213,17 +236,42 @@ try {
       await page.context().close();
     }
   });
-  await record('长昵称、签名、兴趣与日历保持边界和加号可达', async () => {
+  await record('长资料和多行标签会撑开封面，聊天偏好完整显示在日历上方', async () => {
     await ownProfile(a); await social(a, 'edit-profile').click();
     await editProfileFields(a, 'identity', {
       nickname: '这是一个用于检查消息头和资料卡边界的非常长昵称小月同学',
       bio: '愿意认真听你说每一句日常。'.repeat(10)
     });
-    await editProfileFields(a, 'interests', { interests: '音乐，电影，散步，阅读，旅行，手作，摄影，美食，游戏，运动，绘画，植物' });
+    const chatPreferences = '喜欢慢慢聊生活里的小事，也可以分享最近喜欢的书。\n有空会认真回每一条。';
+    await editProfileFields(a, 'interests', {
+      interests: '连续英文标签ABCDEFGHIJKLMN，电影与纪录片，周末城市散步，独立咖啡店和二手书店，阅读和写作',
+      chatPreferences
+    });
     await a.locator('[data-social-form="profile"] button[type="submit"]').click();
     await a.locator('#social-modal-root').waitFor({ state: 'detached' });
-    await a.setViewportSize({ width: 320, height: 568 });
-    await inBounds(a, 'profile-long-320'); await shot(a, '04-profile-long-320');
+    for (const width of [390, 320]) {
+      await a.setViewportSize({ width, height: 568 });
+      await inBounds(a, `profile-long-${width}`);
+      const preferences = a.locator('.profile-preferences p');
+      assert.equal(await preferences.textContent(), chatPreferences);
+      await preferences.scrollIntoViewIfNeeded();
+      const layout = await preferences.evaluate(text => {
+        const lastLine = new Range();
+        lastLine.selectNodeContents(text);
+        const line = [...lastLine.getClientRects()].at(-1);
+        const calendar = document.querySelector('.profile-body').getBoundingClientRect();
+        const tags = [...document.querySelectorAll('.interest-tags span')];
+        return {
+          count: tags.length,
+          rows: new Set(tags.map(tag => tag.offsetTop)).size,
+          clearance: calendar.top - line.bottom,
+          lastLineVisible: text.contains(document.elementFromPoint(line.left + line.width / 2, line.top + line.height / 2))
+        };
+      });
+      assert.equal(layout.count, 5);
+      assert.ok(layout.rows > 1 && layout.clearance >= 16 && layout.lastLineVisible, JSON.stringify(layout));
+    }
+    await shot(a, '04-profile-long-320');
     await backHome(a); await inBounds(a, 'home-long-320'); await openMenu(a); await inBounds(a, 'menu-long-320');
     await shot(a, '05-home-menu-long-320'); await a.keyboard.press('Escape');
     await action(a, 'open-actions').waitFor();

@@ -15,7 +15,7 @@ export class SamePageUI {
       const button = event.target.closest('[data-same-page]');
       if (button && !this.root.contains(button)) { event.preventDefault(); this.act(button).catch(error => this.toast(error.message)); }
     });
-    this.stars=new PaperStarsUI({allowed:()=>this.starDisplayAllowed(),canSend:()=>this.starAllowed(),key:()=>this.token+':'+this.navigationKey(),onSend:point=>this.sendStars(point),reduced:()=>matchMedia('(prefers-reduced-motion: reduce)').matches||this.state.me?.animations===false,haptics:()=>this.preferences.knockHaptics});
+    this.stars=new PaperStarsUI({allowed:()=>this.starDisplayAllowed(),canSend:()=>this.starAllowed(),key:()=>this.token+':'+this.navigationKey(),onSend:point=>this.sendStars(point),reduced:()=>matchMedia('(prefers-reduced-motion: reduce)').matches,haptics:()=>this.preferences.knockHaptics});
     document.addEventListener('keydown', event => { if (event.key === 'Escape' && this.sheet) { event.preventDefault(); this.close(); } });
     document.addEventListener('visibilitychange', () => { this.clearPulse(); this.render(); if (!document.hidden) this.refresh(); });
     this.seen = new Set(); this.resolved = new Set(); this.cooldowns = new Map(); this.sendKeys = new Map();
@@ -70,8 +70,8 @@ export class SamePageUI {
     const h = this.escape;
     return `<div class="same-page-card"><strong>${h(item.from.nickname)}</strong><p>邀请你来同页坐一会儿</p><div><button data-same-page="ignore" data-id="${h(item.id)}">忽略</button><button class="same-page-accept" data-same-page="accept" data-id="${h(item.id)}">去同页</button></div></div>`;
   }
-  settingsHTML({showHint=true} = {}) {
-    return `<div class="same-page-settings">${[['inviteAlerts','同页邀请提醒'],['knocksEnabled','接收和发送星光'],['knockHaptics','星光触感']].map(([key,label]) => `<div class="settings-row"><span>${label}</span><button type="button" class="switch ${this.preferences[key] ? 'on' : ''}" role="switch" aria-checked="${this.preferences[key]}" aria-label="${label}" data-same-page="preference" data-key="${key}"></button></div>`).join('')}${showHint?'<small>长按对方纸页空白处，送出星光。仅在双方同页时生效；关闭邀请提醒后，仍可在这里查看邀请。</small>':''}</div>`;
+  settingsHTML() {
+    return `<div class="same-page-settings">${[['inviteAlerts','同页邀请提醒'],['knocksEnabled','接收和发送星光'],['knockHaptics','星光触感']].map(([key,label]) => `<div class="settings-row"><span>${label}</span><button type="button" class="switch ${this.preferences[key] ? 'on' : ''}" role="switch" aria-checked="${this.preferences[key]}" aria-label="${label}" data-same-page="preference" data-key="${key}"></button></div>`).join('')}<small>长按对方纸页空白处，送出星光。仅在双方同页时生效；关闭邀请提醒后，仍可在这里查看邀请。</small></div>`;
   }
   syncSettings() {
     document.querySelectorAll('[data-same-page="preference"]').forEach(button => {

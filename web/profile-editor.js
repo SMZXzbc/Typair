@@ -1,3 +1,6 @@
+const MAX_INTERESTS = 5;
+const MAX_CHAT_PREFERENCES = 60;
+
 const GROUPS = {
   identity: { title: '名字与签名', fields: ['nickname', 'bio'] },
   basics: { title: '基本资料', icon: 'user', fields: ['gender', 'birthday', 'region'] },
@@ -16,7 +19,7 @@ const FIELDS = {
   school: { label: '学校', limit: 80 },
   occupation: { label: '职业', limit: 40 },
   interests: { label: '爱好', limit: 260 },
-  chatPreferences: { label: '聊天偏好', limit: 500, multiline: true }
+  chatPreferences: { label: '聊天偏好', limit: MAX_CHAT_PREFERENCES, multiline: true }
 };
 const SCOPES = [['public', '所有登录用户'], ['friends', '好友'], ['self', '仅自己']];
 const TAGS = { gender: '性别', age: '年龄', school: '学校', region: '地区', occupation: '职业', interests: '爱好' };
@@ -29,7 +32,13 @@ function fieldValue(draft, key) {
 }
 
 export class ProfileEditor {
-  constructor(social) { this.ui = social; }
+  constructor(social) {
+    this.ui = social;
+    document.addEventListener('input', ({target}) => {
+      if (target.id !== 'social-chatPreferences') return;
+      document.getElementById('profile-chat-preferences-count').textContent = `${target.value.length} / ${MAX_CHAT_PREFERENCES} 字`;
+    });
+  }
 
   open(profile) {
     const draft = structuredClone(profile);
@@ -107,10 +116,15 @@ export class ProfileEditor {
         `<p class="profile-field-note" id="profile-birthday-note">${legacyAge}完整生日仅自己可见，主页可以展示年龄。</p>`;
     }
     const attributes = `maxlength="${limit}"`;
+    if (key === 'chatPreferences') {
+      const count = value.replace(/\r\n?/g, '\n').length;
+      return ui.textarea(key, label, value, `maxlength="${Math.max(limit, count)}" rows="3" aria-describedby="profile-chat-preferences-count"`) +
+        `<p class="profile-field-note" id="profile-chat-preferences-count">${count} / ${limit} 字</p>`;
+    }
     if (multiline) return ui.textarea(key, label, value, attributes + ' rows="3"');
     if (key === 'interests') {
       return ui.field(key, label, value, attributes + ' aria-describedby="profile-interests-note"') +
-        '<p class="profile-field-note" id="profile-interests-note">用逗号分隔，最多 12 个爱好，每个不超过 20 字。</p>';
+        `<p class="profile-field-note" id="profile-interests-note">用逗号分隔，最多 ${MAX_INTERESTS} 个爱好，每个不超过 20 字。</p>`;
     }
     return ui.field(key, label, value, attributes + (key === 'nickname' ? ' required' : ''));
   }
@@ -144,9 +158,10 @@ export class ProfileEditor {
       if (value === fieldValue(draft, name).trim().replace(/\r\n?/g, '\n')) continue;
       if (name === 'interests') {
         const interests = [...new Set(value.split(/[,，]/).map(item => item.trim()).filter(Boolean))];
-        if (interests.length > 12 || interests.some(item => item.length > 20)) throw new Error('最多填写 12 个爱好，每个不超过 20 字。');
+        if (interests.length > MAX_INTERESTS || interests.some(item => item.length > 20)) throw new Error(`最多填写 ${MAX_INTERESTS} 个爱好，每个不超过 20 字。`);
         patch.interests = interests;
       } else {
+        if (name === 'chatPreferences' && value.length > MAX_CHAT_PREFERENCES) throw new Error(`聊天偏好最多填写 ${MAX_CHAT_PREFERENCES} 字。`);
         patch[name] = value;
       }
     }

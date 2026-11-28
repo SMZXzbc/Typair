@@ -132,7 +132,13 @@ test('auth, password hashing, session isolation, validation and persistent profi
 test('friend requests require recipient consent, reject/retry works and friendship opens one shared conversation', async t => {
   const f = await fixture(t), a = await f.register('alice'), b = await f.register('bobby'), c = await f.register('charlie');
   assert.deepEqual(await f.api('/users?query=', { token: a.token }), []);
-  assert.equal((await f.api('/users?query=bob', { token: a.token }))[0].id, b.user.id);
+  await f.api('/me', { token: c.token, method: 'PATCH', body: { nickname: 'bobby' } });
+  await f.register('bobby2');
+  for (const search of ['b', 'bob', 'bobb_', 'alice']) {
+    assert.deepEqual(await f.api('/users?query=' + encodeURIComponent(search), { token: a.token }), []);
+  }
+  const exact = await f.api('/users?query=%20BOBBY%20', { token: a.token });
+  assert.deepEqual(exact.map(user => user.id), [b.user.id]);
   await f.api('/conversations/friend', { token: a.token, method: 'POST', body: { userId: b.user.id }, status: 403 });
   const request = await f.api('/friends/requests', { token: a.token, method: 'POST', body: { userId: b.user.id } });
   await f.api(`/friends/requests/${request.id}/accept`, { token: c.token, method: 'POST', body: {}, status: 404 });

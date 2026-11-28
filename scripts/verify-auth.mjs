@@ -56,11 +56,17 @@ async function geometry(page, mode, size) {
       return { id: input.id, width: r.width, height: r.height, left: r.left, right: r.right };
     });
     const r = node.getBoundingClientRect(), button = node.querySelector('#auth-submit').getBoundingClientRect();
-    return { pageWidth: document.documentElement.scrollWidth, viewport: innerWidth, width: node.clientWidth, scrollWidth: node.scrollWidth, left: r.left, right: r.right, button: { width: button.width, height: button.height }, fields };
+    return { pageWidth: document.documentElement.scrollWidth, viewport: innerWidth, width: node.clientWidth, scrollWidth: node.scrollWidth, left: r.left, right: r.right, button: { width: button.width, height: button.height, center: button.x + button.width / 2 }, fields };
   });
   assert.ok(layout.pageWidth <= layout.viewport + 1, `${mode} ${size}: 文档横向溢出`);
   assert.ok(layout.scrollWidth <= layout.width + 1, `${mode} ${size}: 表单横向溢出`);
-  assert.ok(layout.button.width > layout.button.height * 3 && layout.button.height >= 44, `${mode}: 提交按钮应为易点按的浅色长按钮`);
+  assert.ok(layout.button.height >= 44, `${mode}: 提交按钮的点击区域太小`);
+  if (mode.startsWith('login')) {
+    assert.equal(layout.button.width, layout.button.height, '登录按钮为圆形');
+    assert.ok(Math.abs(layout.button.center - (layout.fields[0].left + layout.fields[0].right) / 2) < 1, '登录按钮应居中');
+  } else {
+    assert.ok(layout.button.width > layout.button.height * 3, '注册按钮保持通栏布局');
+  }
   for (const field of layout.fields) {
     assert.ok(field.width > 120 && field.height >= 40, `${field.id}: 输入区域太小`);
     assert.ok(field.left >= layout.left - 1 && field.right <= layout.right + 1, `${field.id}: 输入框超出页面`);
@@ -88,25 +94,37 @@ try {
   const { chromium, executablePath } = browserRuntime();
   browser = await chromium.launch({ executablePath, headless: true, chromiumSandbox: true });
 
-  await record('登录与注册使用纸笺布局、可见动作文字与浅色按钮', async () => {
+  await record('登录展示圆形箭头，注册展示创建账号标题和居中的登录入口', async () => {
     const page = await client();
     assert.equal(await page.getByRole('tablist').count(), 0);
     assert.equal(await page.locator('#auth-form input').count(), 2);
-    assert.equal(await page.locator('#auth-submit').getAttribute('aria-label'), '登录 Typair');
-    assert.ok(await page.locator('.auth-submit-label').isVisible());
-    const loginSymbol = await page.locator('#auth-submit svg').innerHTML();
+    assert.equal(await page.locator('.auth-heading').textContent(), '欢迎回来');
+    const login = page.getByRole('button', { name: '登录 Typair', exact: true });
+    assert.equal(await login.locator('.auth-submit-label').count(), 0);
+    assert.equal(await login.evaluate(button => getComputedStyle(button).borderRadius), '50%');
+    assert.equal(await login.locator('svg').count(), 1);
+    const emptyColor = await login.evaluate(button => getComputedStyle(button).backgroundColor);
+    await fillLogin(page);
+    await page.waitForFunction(color => getComputedStyle(document.querySelector('#auth-submit')).backgroundColor !== color, emptyColor);
+    await page.locator('#password').blur();
     assert.equal(await page.locator('.auth-footer button').textContent(), '注册');
     assert.ok(await page.locator('.auth-brand img').evaluate(image => image.complete && image.naturalWidth > 0));
     await shot(page, '01-login');
     await registerMode(page);
     assert.equal(await page.locator('#auth-form input').count(), 4);
-    assert.equal(await page.locator('#auth-submit').getAttribute('aria-label'), '注册并进入');
-    assert.ok(await page.locator('.auth-submit-label').isVisible());
-    assert.equal(await page.locator('#auth-submit svg').innerHTML(), loginSymbol, '两个入口使用相同箭头');
-    assert.equal(await page.locator('.auth-footer button').textContent(), '登录');
+    assert.equal(await page.locator('.auth-heading').textContent(), '创建账号');
+    const create = page.getByRole('button', { name: '创建账号', exact: true });
+    assert.equal(await create.locator('.auth-submit-label').textContent(), '创建账号');
+    assert.equal(await create.locator('svg').count(), 0);
+    assert.deepEqual(await page.locator('#auth-form input').evaluateAll(inputs => inputs.map(input => input.placeholder)),
+      ['输入账号', '怎么称呼你', '至少 8 位', '再次输入']);
+    assert.equal(await page.locator('.auth-toolbar button').count(), 0);
+    const footer = page.locator('.auth-footer');
+    assert.equal(await footer.locator('span').textContent(), '已有账号？');
+    assert.equal(await footer.evaluate(node => getComputedStyle(node).justifyContent), 'center');
     assert.equal(await page.locator('#confirm-password').getAttribute('required'), '');
     await shot(page, '02-register');
-    await page.getByRole('button', { name: '返回登录', exact: true }).click();
+    await loginMode(page);
     assert.equal(await page.locator('#confirm-password').count(), 0);
     assert.equal(await page.locator('#brand-splash').count(), 0, '切换两模式不应再次播放启动动画');
     await close(page);

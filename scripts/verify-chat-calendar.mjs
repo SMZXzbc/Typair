@@ -26,10 +26,6 @@ try{
  const today=chinaDay(),base=Date.parse(today+'T00:00:00Z'),insert=app.db.prepare('INSERT INTO messages(id,conversation_id,sender_id,client_message_id,text,created_at) VALUES(?,?,?,?,?,?)');
  app.db.exec('BEGIN');for(let i=0;i<210;i++){const date=new Date(base-i*86400000).toISOString().slice(0,10),count=i===0?56:i%11===0?0:[3,14,48,120,7,28,0][(i*7+Math.floor(i/3))%7];for(let j=0;j<count;j++)insert.run(randomUUID(),room.id,j%4===0?peer.user.id:owner.user.id,randomUUID(),'隔离预览数据，不写入真实聊天',date+'T04:00:00.000Z');}app.db.exec('COMMIT');
  const runtime=browserRuntime();browser=await runtime.chromium.launch({executablePath:runtime.executablePath,headless:true,chromiumSandbox:true});const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'zh-CN',reducedMotion:'reduce'});page=await context.newPage();page.setDefaultTimeout(8000);page.on('pageerror',error=>errors.push(error.message));await page.addInitScript(token=>sessionStorage.setItem('chat-ing:single:token',token),owner.token);await page.goto(origin);
- await page.locator('[name="legal-age"][value="adult"]').check();
- await page.locator('#legal-privacy').check();
- await page.locator('#legal-terms').check();
- await page.locator('#legal-accept').click();
  await page.locator('#chat-search').waitFor();await page.locator('#brand-splash').waitFor({state:'detached'});await openProfile(owner.user.id);
  await check('默认只显示日历与统计，图例和日期详情栏已移除',async()=>{
   const calendar=page.locator('.chat-calendar');
@@ -109,11 +105,11 @@ try{
  });
  await check('资料编辑和预览保留日历，更多设置不再出现状态和问题',async()=>{await social('edit-profile').click();await page.locator('[data-field="privacy"]').click();assert.equal(await page.locator('[name="visibility_status"],[name="visibility_topics"]').count(),0);await social('profile-overview').click();await social('profile-preview').click();assert.equal(await page.locator('#social-modal-root .chat-calendar').count(),1);await social('profile-overview').click();await social('close-editor').click();});
  await check('停留主页时新发送的消息自动更新统计',async()=>{const before=Number((await page.locator('.calendar-summary strong').innerText()).replaceAll(',',''));await api(`/conversations/${room.id}/messages`,owner,{text:'一条新消息',clientMessageId:randomUUID()},201);await page.waitForFunction(total=>Number(document.querySelector('.calendar-summary strong')?.textContent.replaceAll(',',''))===total,before+1);});
- await check('好友主页底部只显示聊天日历，点按可查看当天的消息量',async()=>{
+ await check('好友主页的聊天日历可显示当天消息量，拉黑设置独立于日历',async()=>{
   await social('back').first().click();await page.locator('[data-tab="friends"]').click();await openProfile(peer.user.id);
   const profile=page.locator('.profile-hub');
   assert.equal(await profile.getByRole('button',{name:'和 TA 聊聊',exact:true}).count(),0);
-  assert.equal(await profile.getByRole('button',{name:'举报与拉黑',exact:true}).count(),0);
+  assert.equal(await profile.getByRole('button',{name:'拉黑设置',exact:true}).count(),1);
   assert.equal(await profile.locator('.profile-body > :last-child').getAttribute('class'),'chat-calendar');
   assert.equal((await page.locator('.calendar-heading h3').innerText()).replace(/\s/g,''),'我们的聊天');
   const data=(await api(`/social/profiles/${peer.user.id}`,owner)).chatCalendar;

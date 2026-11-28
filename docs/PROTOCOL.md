@@ -25,7 +25,7 @@ API 前缀 `/api`，JSON 请求。成功响应 `{ "data": ... }`；失败响应 
 | PATCH | /me | `{nickname?,avatar?,animations?}` | User |
 | POST | /me | 同 PATCH，供较低 API 版本原生 HTTP 客户端兼容 | User |
 | GET | /bootstrap | | `{user,friends:User[],requests:{incoming:FriendRequest[],outgoing:FriendRequest[]},conversations:Conversation[]}` |
-| GET | /users?query= | | `User[]` |
+| GET | /users?query= | 完整 Typair ID，忽略字母大小写 | `User[]`，最多一条 |
 | POST | /friends/requests | `{userId}` | FriendRequest |
 | POST | /friends/requests/:id/accept | `{}` | `{ok:true}` |
 | POST | /friends/requests/:id/reject | `{}` | `{ok:true}` |

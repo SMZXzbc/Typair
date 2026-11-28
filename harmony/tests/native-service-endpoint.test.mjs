@@ -25,8 +25,6 @@ function productionClient(t, transportError = null) {
       } }
     }
   });
-  // These cases exercise transport after the separate first-launch consent gate.
-  runtime.loadSource('model/LegalStore').legal.accepted = true;
   const { ApiClient } = runtime.loadSource('network/ApiClient');
   const api = new ApiClient();
   t.after(() => { api.stop(); runtime.chat.dispose(); runtime.social.dispose(); });

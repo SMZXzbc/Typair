@@ -18,7 +18,7 @@
         }
     }
     # Public deployment serves the native app backend only.
-    @backend path /health /api/* /legal/privacy.html /legal/terms.html /legal/minors.html /legal/third-parties.html /legal/support.html
+    @backend path /health /api/*
     handle @backend {
         reverse_proxy app:4317
     }

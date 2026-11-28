@@ -6,9 +6,9 @@ import {spawnSync} from 'node:child_process';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const directFiles=['package.json','package-lock.json','.dockerignore',
   'deploy/Dockerfile','deploy/Caddyfile','deploy/compose.yaml','deploy/compose.push.yaml','deploy/release-production.sh',
-  'scripts/backup-data.mjs','scripts/check-release-public.mjs','scripts/configure-service.mjs','scripts/configure-release-info.mjs','scripts/verify-release-readiness.mjs','scripts/safety-admin.mjs',
+  'scripts/backup-data.mjs','scripts/check-release-public.mjs','scripts/configure-service.mjs','scripts/configure-release-info.mjs','scripts/verify-release-readiness.mjs',
   'harmony/AppScope/app.json5','harmony/entry/src/main/ets/network/ServiceEndpoint.ets','harmony/entry/src/main/ets/model/ReleaseConfig.ets',
-  'harmony/entry/src/main/resources/base/profile/network_config.json','docs/PUBLIC-DEPLOYMENT.md','docs/IDENTITY-VERIFICATION.md','docs/SAFETY-OPERATIONS.md','docs/STORE-READINESS.md'];
+  'harmony/entry/src/main/resources/base/profile/network_config.json','docs/PUBLIC-DEPLOYMENT.md'];
 const prohibited=/(?:^|\/)(?:\.env(?:\..*)?|secrets?|data|artifacts|node_modules|\.git|signing|uploads|backups)(?:\/|$)|(?:private[-_]?key|service[-_]account|credentials)|\.(?:p12|p7b|pem|key|sqlite(?:-wal|-shm)?|log)$/i;
 export function isServerReleasePath(path){path=path.replaceAll('\\','/');return !path.startsWith('/')&&!path.split('/').includes('..')&&!prohibited.test(path)&&(directFiles.includes(path)||/^(?:server|web)\//.test(path));}
 export async function collectServerReleaseFiles(directory){
@@ -41,6 +41,6 @@ export async function prepareServerRelease(directory,output){
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
   const args=process.argv.slice(2);if(args.length&&!(args.length===2&&args[0]==='--output'))throw new Error('用法：node scripts/prepare-server-release.mjs [--output 新目录]');
-  const output=resolve(args[1]||resolve(root,'artifacts/store-readiness/20261029/server-release-'+new Date().toISOString().replace(/[:.]/g,'-')));
+  const output=resolve(args[1]||resolve(root,'artifacts/release/server-release-'+new Date().toISOString().replace(/[:.]/g,'-')));
   console.log(JSON.stringify(await prepareServerRelease(root,output)));
 }

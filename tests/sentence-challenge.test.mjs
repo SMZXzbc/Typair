@@ -68,7 +68,16 @@ test('a live pair alternates, can finish on 31 characters, and unlocks only the 
   assert.equal((await action(0,'turn',game,{gap:0,text:'今天晚'},400)).code,'CHALLENGE_TEXT');
 
   const initial = game;
-  game = (await action(0,'turn',game,{gap:1,text:'正'})).game;
+  const submit = () => fetch(f.origin+'/api'+path,{
+    method:'POST', headers:{Authorization:'Bearer '+f.a.token, 'Content-Type':'application/json'},
+    body:JSON.stringify({action:'turn',clientId:clients[0],id:initial.id,revision:initial.revision,gap:1,text:'正'})
+  });
+  const submissions = await Promise.all([submit(),submit()]);
+  const accepted = submissions.find(response => response.status === 200);
+  const duplicate = submissions.find(response => response.status === 409);
+  assert.ok(accepted && duplicate);
+  game = (await accepted.json()).data.game;
+  assert.equal((await duplicate.json()).error.code,'CHALLENGE_CHANGED');
   assert.equal(game.text,'我正看月亮');
   assert.equal((await action(0,'turn',initial,{gap:1,text:'正'},409)).code,'CHALLENGE_CHANGED');
   let next = 1;
@@ -94,11 +103,11 @@ test('a live pair alternates, can finish on 31 characters, and unlocks only the 
   assert.equal(advanced.game.text,'你推开窗');
   assert.equal(advanced.game.status,'playing');
   assert.equal((await action(1,'next',game,{},409)).code,'CHALLENGE_CHANGED');
-  assert.equal((await action(1,'replay',advanced.game,{level:1},409)).code,'CHALLENGE_IN_PROGRESS');
+  assert.equal((await action(1,'next',advanced.game,{},409)).code,'CHALLENGE_TURN');
   assert.deepEqual((await f.api(`/conversations/${f.conversation.id}/messages`,f.a)).messages,[]);
 });
 
-test('a replay of an earlier level needs consent and chat can continue on either turn', async t => {
+test('a replay during an unfinished level needs consent and chat can continue on either turn', async t => {
   const f = await samePageFixture(t);
   const base = `/conversations/${f.conversation.id}`, path = base+'/sentence-challenge';
   const users = [f.a,f.b], clientIds = ['replay-a','replay-b'];
@@ -123,16 +132,41 @@ test('a replay of an earlier level needs consent and chat can continue on either
   ({game} = await post(1,'next',game));
   ({game} = await finish(game,0,'月光'));
   assert.equal(game.level,2);
+  ({game} = await post(1,'next',game));
+  ({game} = await post(0,'turn',game,{gap:0,text:'微风'}));
+  const interrupted = game;
   assert.equal((await post(1,'replay',game,{level:3},409)).code,'CHALLENGE_LOCKED');
   const oldWork = (await f.api(path+'/works',f.a)).works[0];
   const invite = (await post(1,'replay',game,{level:1})).game;
   assert.equal(invite.status,'pending');
   assert.equal(invite.replay,true);
+  assert.equal(invite.replacesActiveGame,true);
+  assert.equal((await f.api(path,f.a)).game.replacesActiveGame,true);
   assert.equal((await post(1,'accept',invite,{},409)).code,'CHALLENGE_TURN');
-  assert.equal((await post(0,'decline',invite)).game.id,game.id);
+  assert.equal((await post(0,'replay',invite,{level:2},409)).code,'CHALLENGE_EXISTS');
+  assert.equal((await post(1,'turn',interrupted,{gap:0,text:'山'},409)).code,'CHALLENGE_CHANGED');
+  assert.deepEqual((await post(0,'decline',invite)).game,interrupted);
+  const cancelled = (await post(0,'replay',game,{level:2})).game;
+  assert.deepEqual((await post(0,'decline',cancelled)).game,interrupted);
+  const expired = (await post(1,'replay',game,{level:1})).game;
+  const now = Date.now;
+  const clock = t.mock.method(Date,'now',() => now()+120_001);
+  try {
+    assert.deepEqual((await f.api(path,f.a)).game,interrupted);
+  } finally {
+    clock.mock.restore();
+  }
+  await f.presence(f.a,clientIds[0]);
+  await f.presence(f.b,clientIds[1]);
+  assert.equal((await post(0,'accept',expired,{},409)).code,'CHALLENGE_CHANGED');
   const secondInvite = (await post(1,'replay',game,{level:1})).game;
   game = (await post(0,'accept',secondInvite)).game;
+  assert.equal(game.level,1);
+  assert.equal(game.status,'playing');
+  assert.equal(game.replacesActiveGame,undefined);
   assert.equal(game.text,'我看月亮');
+  assert.equal((await post(1,'turn',interrupted,{gap:0,text:'山'},409)).code,'CHALLENGE_CHANGED');
+  assert.equal((await f.api(path+'/works',f.a)).works.length,2);
   const version = game.revision;
   for (const [index,text] of ['我们写个新版本','好呀'].entries()) {
     const message = await f.api(base+'/messages',users[index],{text,clientMessageId:'replay-chat-'+index},201);
@@ -148,7 +182,41 @@ test('a replay of an earlier level needs consent and chat can continue on either
   assert.equal(works[2].attempt,2);
   assert.equal(works[2].moves[0].own,false);
   assert.deepEqual((await f.api(base+'/messages',f.a)).messages.map(message=>message.text),['我们写个新版本','好呀']);
-  assert.equal((await post(0,'next',completed.game)).game.level,3);
+  const afterReplay = await post(0,'next',completed.game);
+  assert.equal(afterReplay.game.status,'pending');
+  assert.equal(afterReplay.game.replacesActiveGame,undefined);
+  const third = await post(1,'accept',afterReplay.game);
+  assert.equal(third.game.level,3);
+  const levelTwoInvite = (await post(0,'replay',third.game,{level:2})).game;
+  assert.equal((await post(1,'next',levelTwoInvite,{},409)).code,'CHALLENGE_TURN');
+  let levelTwoReplay = (await post(1,'accept',levelTwoInvite)).game;
+  assert.equal(levelTwoReplay.level,2);
+  assert.equal(levelTwoReplay.text,'你推开窗');
+  levelTwoReplay = (await post(0,'turn',levelTwoReplay,{gap:0,text:'轻轻'})).game;
+  const nextInvite = (await post(1,'next',levelTwoReplay)).game;
+  assert.equal(nextInvite.level,3);
+  assert.equal(nextInvite.status,'pending');
+  assert.equal(nextInvite.invited,false);
+  assert.equal(nextInvite.replay,undefined);
+  assert.equal(nextInvite.replacesActiveGame,true);
+  assert.equal((await f.api(path,f.a)).game.invited,true);
+  assert.equal((await post(1,'accept',nextInvite,{},409)).code,'CHALLENGE_TURN');
+  assert.equal((await post(0,'next',nextInvite,{},409)).code,'CHALLENGE_TURN');
+  assert.deepEqual((await post(0,'decline',nextInvite)).game,levelTwoReplay);
+  const cancelledNext = (await post(0,'next',levelTwoReplay)).game;
+  assert.deepEqual((await post(0,'decline',cancelledNext)).game,levelTwoReplay);
+  const retried = (await post(1,'next',levelTwoReplay)).game;
+  assert.equal((await post(0,'accept',nextInvite,{},409)).code,'CHALLENGE_CHANGED');
+  const resumed = await post(0,'accept',retried);
+  assert.equal(resumed.completed,2);
+  assert.equal(resumed.workCount,3);
+  assert.equal(resumed.game.level,3);
+  assert.equal(resumed.game.text,'猫趴在门口');
+  assert.equal(resumed.game.status,'playing');
+  assert.equal(resumed.game.replay,undefined);
+  assert.equal(resumed.game.myTurn,false);
+  const peerGame = (await f.api(path,f.b)).game;
+  assert.deepEqual(peerGame,{...resumed.game,myTurn:true});
 });
 
 test('temporary-room challenges expose no account identifiers and end with the room', async t => {
@@ -215,6 +283,12 @@ test('all 50 levels end in 50 works and the same course survives a service resta
       ({game} = await post(player,'turn',game,{text:'月光',gap:0}));
       player=1-player;
     }
+    ({game} = await post(0,'replay',game,{level:2}));
+    ({game} = await post(1,'accept',game));
+    ({game} = await post(0,'turn',game,{text:'星光',gap:1}));
+    const activeReplay = game;
+    const pendingReplay = await post(1,'replay',game,{level:3});
+    assert.equal(pendingReplay.game.status,'pending');
     await stop();stop=null;
     restarted=await createApp({dbPath});
     const {port}=await restarted.listen(0,'127.0.0.1');
@@ -226,6 +300,7 @@ test('all 50 levels end in 50 works and the same course survives a service resta
     const course = await fetchCourse('');
     assert.equal(course.completed,50);
     assert.equal(course.workCount,51);
+    assert.deepEqual(course.game,{...activeReplay,myTurn:true});
     const {works}=await fetchCourse('/works');
     assert.equal(works.length,51);
     assert.equal(works[0].id,'level-1');

@@ -31,6 +31,12 @@ import { SecureImage } from './ProfilePanel';
 const INK: string = '#29283B';
 const MUTED: string = '#827A9D';
 const PURPLE: string = '#7568DC';
+const SAME_PAGE_INK: string = '#7754A1';
+const SAME_PAGE_LINE: string = '#BBA7CD';
+const SAME_PAGE_GLOW: string = '#AD81E2';
+const ARRIVAL_FLASH_DELAY: number = 440;
+const ARRIVAL_SWEEP_MS: number = 570;
+const ARRIVAL_TOTAL_MS: number = 780;
 
 @Component
 struct StickerCategoryTab {
@@ -48,23 +54,130 @@ struct StickerCategoryTab {
 @Component
 export struct ChatPresenceAvatar {
   @ObjectLink vm: ChatStore;
-  @Prop @Watch('arrival') present: boolean = false;
-  @State ring: boolean = false;
-  private seen: boolean = false;
-  private timer: number = -1;
-  aboutToAppear(): void { this.arrival(); }
-  aboutToDisappear(): void { if (this.timer >= 0) { clearTimeout(this.timer); this.timer = -1; } this.ring = false; }
-  private arrival(): void {
-    if (!this.present || this.seen) { return; }
-    this.seen = true;
-    if (!this.vm.motionAllowed()) { return; }
-    this.ring = true; this.timer = setTimeout(() => { this.timer = -1; this.ring = false; }, 750);
+  @Prop @Watch('syncPresence') present: boolean = false;
+  @Prop @Watch('syncPresence') reduced: boolean = false;
+  @State showMark: boolean = true;
+  @State haloAlpha: number = 0;
+  @State haloScale: number = 1;
+  private wasPresent: boolean = false;
+  private mounted: boolean = false;
+  private flashTimer: number = -1;
+
+  aboutToAppear(): void { this.mounted = true; this.wasPresent = this.present; }
+  aboutToDisappear(): void { this.mounted = false; this.stopArrival(); }
+  private stopArrival(): void {
+    clearTimeout(this.flashTimer); this.flashTimer = -1;
+    this.showMark = true; this.haloAlpha = 0; this.haloScale = 1;
+  }
+  private syncPresence(): void {
+    if (!this.mounted) { return; }
+    const arrived = this.present && !this.wasPresent;
+    this.wasPresent = this.present;
+    if (!this.present || this.reduced) { this.stopArrival(); return; }
+    if (!arrived) { return; }
+    this.showMark = false;
+    this.flashTimer = setTimeout(() => {
+      this.flashTimer = -1;
+      this.showMark = true; this.haloAlpha = .62; this.haloScale = 1;
+      this.getUIContext().animateTo({ duration: ARRIVAL_TOTAL_MS - ARRIVAL_FLASH_DELAY, curve: Curve.EaseOut }, () => {
+        this.haloAlpha = 0; this.haloScale = 1.24;
+      });
+    }, ARRIVAL_FLASH_DELAY);
   }
   build() {
     Stack() {
       if (this.vm.current?.peer?.avatarMediaId) { SecureImage({ mediaId: this.vm.current.peer.avatarMediaId, epoch: this.vm.chatMediaEpoch, widthValue: 36, heightValue: 36, radius: 12, fallback: this.vm.current.peer.avatar }) }
       else { Text(this.vm.current?.peer?.avatar || '✦').fontSize(19).fontColor(PURPLE).width(36).height(36).textAlign(TextAlign.Center).backgroundColor('#EEEAFB').borderRadius(12) }
-    }.width(42).height(42).borderRadius(15).border({ width: this.ring && this.vm.motionAllowed() ? 2 : 0, color: '#B8A6EC' })
+      if (this.present && !this.reduced) {
+        Row().width(42).height(42).border({width:2,color:SAME_PAGE_GLOW}).borderRadius(15)
+          .opacity(this.haloAlpha).scale({x:this.haloScale,y:this.haloScale})
+      }
+      if (this.present && this.showMark) {
+        Row().width(42).height(42).border({width:1.5,color:SAME_PAGE_INK}).borderRadius(15)
+        Row({space:2}) {
+          Circle({width:4,height:4}).fill(Paper.canvas)
+          Circle({width:4,height:4}).fill(Paper.canvas)
+        }.padding({left:4,right:4,top:3,bottom:3}).border({width:1.5,color:Paper.canvas})
+          .backgroundColor(SAME_PAGE_INK).borderRadius(8).align(Alignment.BottomEnd).translate({x:4,y:3})
+      }
+    }.width(42).height(42).hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
+  }
+}
+
+@Component
+struct ChatPresenceSeam {
+  @Prop @Watch('syncPresence') present: boolean = false;
+  @Prop @Watch('syncPresence') reduced: boolean = false;
+  @State sweeping: boolean = false;
+  @State sweepPosition: number = 0;
+  @State leftWidth: number = 0;
+  @State rightWidth: number = 0;
+  @State centerGlow: number = 0;
+  private wasPresent: boolean = false;
+  private mounted: boolean = false;
+  private sweepTimer: number = -1;
+  private flashTimer: number = -1;
+  private finishTimer: number = -1;
+
+  aboutToAppear(): void { this.mounted = true; this.wasPresent = this.present; }
+  aboutToDisappear(): void { this.mounted = false; this.stopArrival(); }
+  private stopArrival(): void {
+    clearTimeout(this.sweepTimer); clearTimeout(this.flashTimer); clearTimeout(this.finishTimer);
+    this.sweeping = false; this.sweepPosition = 0; this.centerGlow = 0;
+  }
+  private syncPresence(): void {
+    if (!this.mounted) { return; }
+    const arrived = this.present && !this.wasPresent;
+    this.wasPresent = this.present;
+    if (!this.present || this.reduced) { this.stopArrival(); return; }
+    if (!arrived) { return; }
+    this.sweeping = true;
+    this.sweepTimer = setTimeout(() => {
+      this.getUIContext().animateTo({ duration: ARRIVAL_SWEEP_MS, curve: Curve.EaseOut }, () => { this.sweepPosition = 1; });
+    }, 16);
+    this.flashTimer = setTimeout(() => {
+      this.centerGlow = .65;
+      this.getUIContext().animateTo({ duration: ARRIVAL_TOTAL_MS - ARRIVAL_FLASH_DELAY, curve: Curve.EaseOut }, () => { this.centerGlow = 0; });
+    }, ARRIVAL_FLASH_DELAY);
+    this.finishTimer = setTimeout(() => { this.stopArrival(); }, ARRIVAL_TOTAL_MS);
+  }
+
+  @Builder
+  rail(left: boolean) {
+    Stack({alignContent:left ? Alignment.Start : Alignment.End}) {
+      Divider().width('100%').color(this.present ? SAME_PAGE_LINE : Paper.line)
+      if (this.sweeping && !this.reduced) {
+        Row().width('52%').height(2).borderRadius(1)
+          .linearGradient({direction:left ? GradientDirection.Right : GradientDirection.Left, colors:[[Color.Transparent,0],[SAME_PAGE_GLOW,1]]})
+          .translate({x:(left ? this.leftWidth : -this.rightWidth) * (this.sweepPosition * 1.52 - .52)})
+      }
+    }.height(10).layoutWeight(1).clip(true).onAreaChange((_old: Area, area: Area) => {
+      const width = Number(area.width);
+      if (left && width !== this.leftWidth) { this.leftWidth = width; }
+      if (!left && width !== this.rightWidth) { this.rightWidth = width; }
+    })
+  }
+
+  build() {
+    Row({space:9}) {
+      this.rail(true)
+      Stack({alignContent:Alignment.Center}) {
+        if (this.sweeping && !this.reduced) {
+          Row().width(31).height(14).borderRadius(7).backgroundColor('#EBDDF8').opacity(this.centerGlow)
+        }
+        if (this.present) {
+          Row({space:2}) {
+            Circle({width:4,height:4}).fill(SAME_PAGE_INK)
+            Divider().width(17).color(SAME_PAGE_INK)
+            Circle({width:4,height:4}).fill(SAME_PAGE_INK)
+          }
+        }
+        Text('“').fontSize(23).fontColor(this.present ? SAME_PAGE_INK : '#B9A9C6')
+          .opacity(this.present ? 1 : .55).translate({y:this.present ? -5 : 0})
+      }.width(29).height(30)
+      this.rail(false)
+    }.width('100%').height(36).padding({left:18,right:18})
+      .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
   }
 }
 
@@ -504,14 +617,6 @@ export struct ChatPanel {
       }.width('100%').height(44).padding({left:9,right:9})
   }
   @Builder
-  seam() {
-    Row({space:9}) {
-      Divider().layoutWeight(1).color('#E8E0E1')
-      Text('“').fontSize(23).fontColor('#B9A9C6').opacity(.55).width(24).textAlign(TextAlign.Center).accessibilityLevel('no')
-      Divider().layoutWeight(1).color('#E8E0E1')
-    }.height(36).padding({left:18,right:18})
-  }
-  @Builder
   penTools() {
     Scroll(){Column({space:4}) {
       Button('×').id('pen-close').height(this.penSize()).width(36).padding(0).backgroundColor(Color.Transparent).fontSize(20).fontColor(MUTED).focusOnTouch(false).accessibilityText('收起画笔').onClick(()=>{this.closePen();})
@@ -642,12 +747,15 @@ export struct ChatPanel {
   build() {
     Stack({alignContent:Alignment.TopStart}) {
     if (this.vm.challengeOpen && this.vm.challengeGame) {
-      SentenceChallengePanel({vm:this.vm,gameId:this.vm.challengeGame.id,revision:this.vm.challengeGame.revision,completed:this.vm.challengeCompleted,
+      SentenceChallengePanel({vm:this.vm,completed:this.vm.challengeCompleted,
         workCount:this.vm.challengeWorkCount,compact:this.keyboardHeight > 0})
     } else {
     Column({ space: 9 }) {
       if (this.showPeer()) { this.participant() }
-      this.seam()
+      ChatPresenceSeam({
+        present: this.vm.connected && this.vm.bothPresent && this.vm.current?.status === 'active' && !!this.vm.current?.peer && !this.vm.roomShield,
+        reduced: !this.vm.motionAllowed()
+      })
       this.composer()
       this.composeTools()
 

@@ -1,5 +1,4 @@
 import assert from'node:assert/strict';import{mkdir,writeFile}from'node:fs/promises';import{resolve}from'node:path';import{createApp}from'../server/app.mjs';import{browserRuntime}from'./browser-runtime.mjs';import{chatNavigate}from'./chat-navigation-qa.mjs';
-import {LEGAL_VERSION} from '../server/legal.mjs';
 const output=resolve(process.env.CHAT_ING_QA_ARTIFACTS_DIR||'artifacts/emotion-play/20261018/browser');await mkdir(output,{recursive:true});const results=[],errors=[],contexts=[];let app,browser,a,b,base,aa,bb,room;
 async function check(name,run){await run();results.push({name,passed:true});console.log('PASS '+name);}
 async function api(path,user,body,status=200){const r=await fetch(base+'/api'+path,{method:body===undefined?'GET':'POST',headers:{...(user?{Authorization:'Bearer '+user.token}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});const j=await r.json();assert.equal(r.status,status,JSON.stringify(j));return j.data;}
@@ -7,10 +6,9 @@ async function client(user){
   const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'zh-CN'});
   contexts.push(ctx);
   const page=await ctx.newPage();page.setDefaultTimeout(6000);page.on('pageerror',e=>errors.push(e.message));
-  await page.addInitScript(({token,version})=>{
+  await page.addInitScript(({token})=>{
     sessionStorage.setItem('chat-ing:single:token',token);
-    localStorage.setItem('typair:legal-consent',JSON.stringify({policyVersion:version,termsVersion:version,ageBand:'adult',privacy:true,terms:true,acceptedAt:new Date().toISOString()}));
-  },{token:user.token,version:LEGAL_VERSION});
+  },{token:user.token});
   await page.goto(base);await page.locator('#brand-splash').waitFor({state:'detached'});
   await page.locator(`[data-action=open-conversation][data-id="${room.id}"]`).click();
   await page.locator('#draft-input').waitFor();return page;

@@ -3,9 +3,7 @@ import { OutgoingSentence } from './Models';
 import { HuaweiAuthorizer, HuaweiChallenge, HuaweiProof, HuaweiChallengeBody } from './HuaweiAccount';
 import { SamePageStore } from './SamePageStore';
 import { SentenceGame, SentenceChallengeResult, SentenceChallengeAction, SentenceWork, SentenceWorksResult } from './SentenceChallenge';
-import { SafetyStore } from './SafetyStore';
-import { IdentityStore } from './IdentityStore';
-import { legal } from './LegalStore';
+import { BlockStore } from './BlockStore';
 import { SocialProfile, ProfilePatch } from './SocialModels';
 import { ServiceEndpoint } from '../network/ServiceEndpoint';
 import {StickerMoment,momentsTouch,flightDuration} from './StickerPlay';
@@ -28,16 +26,20 @@ import { User, Conversation, Message, FriendRequest, Requests, Bootstrap, AuthRe
   Health, ChatMedia, ChatPreferences, ChatExpression, ExpressionResult, ChatCodeword, CodewordResult, ChatSearchResult, Envelope, StickerPlacement, ConversationListChange } from './Models';
 
 interface HistoryRefreshBody { ids: string[]; }
+interface SentenceDraft {
+  id: string;
+  revision: number;
+  text: string;
+  gap: number;
+}
 @Observed
 export class ChatStore {
-  safety: SafetyStore = new SafetyStore(this);
-  identity: IdentityStore = new IdentityStore(this);
-  accessReady: boolean = false;
-  accessChecking: boolean = false;
-  accessError: string = '';
-  private accessEpoch: number = 0;
+  blocks: BlockStore = new BlockStore(this);
   samePage: SamePageStore = new SamePageStore();
   challengeGame: SentenceGame | null = null;
+  challengeText: string = '';
+  challengeGap: number = 0;
+  private suspendedChallengeDraft: SentenceDraft | null = null;
   challengeTotal: number = 1;
   challengeCompleted: number = 0;
   challengeWorkCount: number = 0;
@@ -64,7 +66,6 @@ export class ChatStore {
   sessionVault: SessionVault | null = null;
   huaweiAuthorizer: HuaweiAuthorizer | null = null;
   notifier: MessageNotifier | null = null;
-  onPrivacyReady:()=>void=()=>{};
   sessionState: string = 'signed-out';
   sessionError: string = '';
   notificationsEnabled: boolean = false;
@@ -86,6 +87,7 @@ export class ChatStore {
   outgoing: FriendRequest[] = [];
   conversations: Conversation[] = [];
   searchResults: User[] = [];
+  userSearchFinished: boolean = false;
   current: Conversation | null = null;
   messages: Message[] = [];
   hasMore: boolean = false;
@@ -329,12 +331,6 @@ export class ChatStore {
       }
     };
     this.api.onEvent = (event: ServerEvent) => { this.handleEvent(event); };
-    this.api.onAccessRequired = (code: string) => {
-      if(!this.user){return;}this.pauseAccountAccess();
-      if(code==='IDENTITY_REQUIRED'){this.identity.status.verified=false;this.identity.status.required=true;this.identity.loaded=true;}
-      else{this.safety.open();}
-      this.accessError=code==='IDENTITY_REQUIRED'?'请完成身份核验后继续聊天':'账号使用受到限制，可在安全中心查看并申诉';
-    };
     this.api.onConnection = (connected: boolean) => {
       this.connected = connected;
       if (!connected) { this.setPeerChallengeVisit(''); this.samePage.clearStars(); this.bothPresent = false; this.clearPeerDraft(); this.clearFeedback(); }
@@ -355,12 +351,10 @@ export class ChatStore {
       const token = allowed ? sessionToken(this.sessionVault.read(), this.baseURL) : '';
       if (!token) { this.sessionState = 'signed-out'; this.cloudPush?.update(null).catch(() => {}); return; }
       this.api.token = token;
-      const consent=legal.receipt();
-      if(consent){await this.api.request<Ok>('/account/consent',http.RequestMethod.POST,JSON.stringify(consent));}
       const user = await this.api.request<User>('/me');
       if (epoch !== this.authEpoch) { return; }
       this.user = user; this.pauseStatusNotifications(); this.sessionState = 'ready'; this.onSocialSession(); this.navigate('home');
-      await this.prepareAccountAccess();
+      await this.startSession();
     } catch (error) {
       if (epoch !== this.authEpoch) { return; }
       this.api.token = '';
@@ -399,7 +393,7 @@ export class ChatStore {
   }
 
   async syncCloudPush(): Promise<void> {
-    if (!this.cloudPush || !this.user || !this.accessReady) { return; }
+    if (!this.cloudPush || !this.user) { return; }
     const revision = ++this.pushSyncEpoch, epoch = this.authEpoch;
     if (!this.pushDeviceId) {
       this.pushDeviceId = this.pref ? this.pref.getSync('pushDeviceId', '') as string : '';
@@ -422,7 +416,7 @@ export class ChatStore {
   }
 
   async receiveCloudNotice(conversationId: string, userId: string, messageId: string): Promise<void> {
-    if (!this.user || !this.accessReady || this.user.id !== userId || !this.foreground || !this.notificationsEnabled || this.presenceMode() !== 'online') { return; }
+    if (!this.user || this.user.id !== userId || !this.foreground || !this.notificationsEnabled || this.presenceMode() !== 'online') { return; }
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(conversationId) || !/^[A-Za-z0-9_-]{1,128}$/.test(messageId)) { return; }
     const epoch = this.authEpoch;
     try {
@@ -443,7 +437,7 @@ export class ChatStore {
   }
   private async openPendingNotice(): Promise<void> {
     const notice = this.pendingNotice;
-    if (!notice || !this.user || !this.foreground || !this.accessReady) { return; }
+    if (!notice || !this.user || !this.foreground) { return; }
     this.pendingNotice = null;
     if (notice.userId !== this.user.id || this.current?.type === 'room') { return; }
     const epoch = this.authEpoch;
@@ -457,14 +451,14 @@ export class ChatStore {
   }
 
   private async notifyFriend(message: Message): Promise<void> {
-    if (!this.user || !this.accessReady || this.presenceMode() !== 'online' || !this.notificationsEnabled || !this.foreground || message.senderId === this.user.id || message.conversationId.startsWith('room-')) { return; }
+    if (!this.user || this.presenceMode() !== 'online' || !this.notificationsEnabled || !this.foreground || message.senderId === this.user.id || message.conversationId.startsWith('room-')) { return; }
     const epoch = this.authEpoch;
     let conversation = this.conversations.find((item: Conversation) => item.id === message.conversationId) || null;
     if (!conversation) {
       try { conversation = (await this.api.request<ConversationDetail>(`/conversations/${message.conversationId}`)).conversation; }
       catch (_) { return; }
     }
-    if (epoch !== this.authEpoch || !this.accessReady || this.presenceMode() !== 'online') { return; }
+    if (epoch !== this.authEpoch || !this.user || this.presenceMode() !== 'online') { return; }
     const notice = this.noticeGate.take(message, conversation, this.user?.id || '', this.notificationsEnabled,
       this.foreground, this.page, this.current?.id || '');
     if (notice && this.notifier) { this.notifier.publish(notice).catch(() => {}); }
@@ -488,12 +482,12 @@ export class ChatStore {
     const epoch = this.authEpoch;
     await this.api.request<Ok>('/health');
     if (epoch !== this.authEpoch || !this.user || !this.foreground) { return; }
-    await this.prepareAccountAccess();
+    await this.startSession();
   }
 
   async authenticate(username: string, password: string, nickname: string, register: boolean,
     onAccepted: (animations: boolean) => Promise<void> = async (_animations: boolean): Promise<void> => {}): Promise<void> {
-    const body: LoginBody = { username: username.trim(), password: password, nickname: nickname.trim(),consent:legal.receipt() };
+    const body: LoginBody = { username: username.trim(), password: password, nickname: nickname.trim() };
     if (!/^[A-Za-z0-9_.-]{3,32}$/.test(body.username)) { throw new Error('账号需为 3–32 位字母、数字、下划线、点或短横线'); }
     if (password.length < 8 || password.length > 128) { throw new Error('密码需为 8–128 位'); }
     const epoch = ++this.authEpoch;
@@ -512,7 +506,7 @@ export class ChatStore {
     if (epoch !== this.authEpoch || !active()) { return null; }
     const idToken = await this.huaweiAuthorizer.authorize(challenge);
     if (epoch !== this.authEpoch || !active()) { return null; }
-    return { challengeId: challenge.id, idToken: idToken, consent:legal.receipt() };
+    return { challengeId: challenge.id, idToken: idToken };
   }
 
   async authenticateWithHuawei(onAccepted: (animations: boolean) => Promise<void>, active: () => boolean = (): boolean => true): Promise<void> {
@@ -531,12 +525,12 @@ export class ChatStore {
 
   private async finishAuthentication(auth: AuthResult, epoch: number, onAccepted: (animations: boolean) => Promise<void>): Promise<void> {
     if (epoch !== this.authEpoch) { return; }
-    await onAccepted(auth.user.animations !== false && !this.reducedMotion && this.foreground);
+    await onAccepted(!this.reducedMotion && this.foreground);
     if (epoch !== this.authEpoch) { return; }
     this.clearedSequences.clear(); this.clearVersions.clear(); this.listActionBusy.clear(); this.listActionKeys.clear(); ++this.listMutationEpoch;
     this.api.token = auth.token;
     this.user = auth.user;
-    this.accessReady=false;this.identity.reset();this.safety.reset();
+    this.blocks.reset();
     this.pauseStatusNotifications();
     this.sessionState = 'ready'; this.snapshotReady = false;
     this.onSocialSession();
@@ -545,31 +539,38 @@ export class ChatStore {
     this.navigate('home');
     await this.rememberSession();
     if (epoch !== this.authEpoch || !this.user) { return; }
-    await this.prepareAccountAccess();
+    await this.startSession();
   }
 
-  private pauseAccountAccess(): void {
-    ++this.accessEpoch;++this.bootstrapEpoch;this.refreshAgain=false;this.accessReady=false;this.accessChecking=false;this.api.stop();
-    ++this.pushSyncEpoch;this.cloudPush?.update(null).catch(()=>{});this.notifier?.clear();
-    this.cancelNavigation();this.onChatSuspend();this.onChatCleanup();this.clearPeerDraft();this.samePage.reset();
-    this.current=null;this.friends=[];this.conversations=[];this.messages=[];this.navigate('home');
+  private async startSession(): Promise<void> {
+    const epoch = this.authEpoch;
+    await this.refresh().catch(() => {});
+    if (epoch !== this.authEpoch || !this.user) { return; }
+    this.loadChatPreferences().catch(() => {});
+    this.api.connect();
+    this.openPendingNotice();
+    this.syncCloudPush();
   }
-  async prepareAccountAccess(): Promise<void> {
-    if(!this.user){return;}const auth=this.authEpoch,request=++this.accessEpoch;
-    this.accessReady=false;this.accessChecking=true;this.accessError='';
-    try {
-      const identity=await this.identity.load();if(auth!==this.authEpoch || request!==this.accessEpoch || !this.user){return;}
-      const safety=await this.safety.loadStatus();if(auth!==this.authEpoch || request!==this.accessEpoch || !this.user){return;}
-      if(identity.required && !identity.verified || safety.account.state!=='active'){this.api.stop();return;}
-      this.accessReady=true;this.safety.panel=false;
-      await this.refresh();if(auth!==this.authEpoch || request!==this.accessEpoch || !this.user || !this.accessReady){return;}
-      this.loadChatPreferences().catch(()=>{});this.api.connect();this.openPendingNotice();this.syncCloudPush();
-    } catch(error){if(auth===this.authEpoch && request===this.accessEpoch){this.accessReady=false;this.api.stop();this.accessError=(error as Error).message || '暂时无法确认身份及账号状态，请重试';}}
-    finally{if(auth===this.authEpoch && request===this.accessEpoch){this.accessChecking=false;}}
+
+  onBlocksChanged(peerId: string, blocked: boolean): void {
+    const current = this.current;
+    if (blocked && current?.peer?.id === peerId) {
+      if (current.type === 'room') {
+        this.purgeRoom(current.id, '本次房间已结束，本机内容已清除');
+      } else {
+        this.leaveConversation();
+        this.drafts.delete(current.id);
+        this.sentenceQueues.delete(current.id);
+        this.parkedDrafts.delete(current.id);
+        this.api.cancelScope('sentence:' + current.id);
+      }
+    }
+    if (this.blocks.panel) { this.blocks.load(); }
+    this.refresh().catch(() => {});
   }
 
   async refresh(): Promise<void> {
-    if(!this.accessReady){return;}
+    if (!this.user) { return; }
     this.refreshAgain = true; if (this.refreshTask) { return this.refreshTask; }
     const task = this.refreshLoop(); this.refreshTask = task;
     try { await task; } finally { if (this.refreshTask === task) { this.refreshTask = null; } }
@@ -577,12 +578,11 @@ export class ChatStore {
   private async refreshLoop(): Promise<void> { while (this.refreshAgain && this.user) { this.refreshAgain = false; await this.refreshSnapshot(); } }
   private async refreshSnapshot(): Promise<void> {
     const epoch = this.authEpoch;
-    const access = this.accessEpoch;
     const requestEpoch = ++this.bootstrapEpoch;
     const listEpoch = this.listMutationEpoch;
     const presenceEpoch = this.accountPresenceEpoch;
     const state = await this.api.request<Bootstrap>('/bootstrap');
-    if (epoch !== this.authEpoch || access !== this.accessEpoch || !this.accessReady || requestEpoch !== this.bootstrapEpoch || !this.user) { return; }
+    if (epoch !== this.authEpoch || requestEpoch !== this.bootstrapEpoch || !this.user) { return; }
     if (listEpoch !== this.listMutationEpoch) { this.refreshAgain = true; return; }
     if (presenceEpoch !== this.accountPresenceEpoch) { this.refreshAgain = true; return; }
     this.updateProfileUser(state.user);
@@ -610,10 +610,26 @@ export class ChatStore {
     this.watchRooms();
   }
 
-  async findUsers(query: string): Promise<void> {
-    const epoch = this.authEpoch; const sequence = ++this.userSearchEpoch;
-    const users = await this.api.request<User[]>(`/users?query=${encodeURIComponent(query)}`);
-    if (epoch === this.authEpoch && sequence === this.userSearchEpoch && this.user) { this.searchResults = users; }
+  clearUserSearch(): void {
+    ++this.userSearchEpoch;
+    this.searchResults = [];
+    this.userSearchFinished = false;
+  }
+  async findUsers(input: string): Promise<void> {
+    this.clearUserSearch();
+    const query = input.trim();
+    if (!query) { return; }
+    const epoch = this.authEpoch, sequence = this.userSearchEpoch;
+    const current = (): boolean => epoch === this.authEpoch && sequence === this.userSearchEpoch && !!this.user;
+    try {
+      const users = await this.api.request<User[]>(`/users?query=${encodeURIComponent(query)}`);
+      if (!current()) { return; }
+      const user = users.find((candidate: User) => candidate.username.toLowerCase() === query.toLowerCase());
+      this.searchResults = user ? [user] : [];
+      this.userSearchFinished = true;
+    } catch (error) {
+      if (current()) { throw new Error((error as Error).message || '搜索失败，请重试'); }
+    }
   }
   async conversationAction(id: string, action: string): Promise<void> {
     const operation = id + ':' + action, epoch = this.authEpoch;
@@ -1046,7 +1062,7 @@ export class ChatStore {
   }
 
   private restoreConnection(): void {
-    if(!this.accessReady){return;}
+    if (!this.user) { return; }
     this.syncCloudPush();
     // SSE invalidations can be missed while offline. Reconnect is a fresh
     // authorization boundary for references, social detail and private media.
@@ -1074,7 +1090,10 @@ export class ChatStore {
   }
   private handleEvent(event: ServerEvent): void {
     const data = event.data;
-    if(event.type==='safety.changed'){this.pauseAccountAccess();this.prepareAccountAccess();return;}
+    if (event.type === 'blocks.changed') {
+      this.onBlocksChanged(data.peerId || '', data.blocked === true);
+      return;
+    }
     if (event.type === 'same-page.changed') { this.samePage.refresh(); return; }
     if (event.type === 'challenge.changed') { if (data.conversationId === this.current?.id) { this.refreshChallenge(); } return; }
     // The server validates both live participants. A just-arrived presence
@@ -1207,6 +1226,7 @@ export class ChatStore {
   private resetChallenge(): void {
     ++this.challengeSerial; ++this.challengeEpoch; ++this.challengeWorksSerial;
     this.challengeId = ''; this.challengeGame = null;
+    this.challengeText = ''; this.challengeGap = 0; this.suspendedChallengeDraft = null;
     this.challengeTotal=1; this.challengeCompleted=0; this.challengeWorkCount=0; this.challengeWorks=[];
     this.challengeWorksLoading=false; this.challengeWorksError='';
     this.challengeOpen = false; this.challengeReady = false;
@@ -1236,16 +1256,33 @@ export class ChatStore {
 
   private applyChallenge(result: SentenceChallengeResult): void {
     const game = result.game;
-    if (game && this.challengeGame?.id === game.id && this.challengeGame.revision > game.revision) { return; }
+    const previous = this.challengeGame;
+    if (game && previous?.id === game.id && previous.revision > game.revision) { return; }
     const completed = result.completed || 0, workCount = result.workCount || completed;
     if (this.challengeReady && (completed < this.challengeCompleted || workCount < this.challengeWorkCount)) { return; }
     this.challengeTotal=result.total || 1;
     this.challengeCompleted=completed;
     this.challengeWorkCount=workCount;
-    const hadGame = !!this.challengeGame;
+    if (game?.id !== previous?.id) {
+      if (game?.replacesActiveGame && previous?.status === 'playing') {
+        this.suspendedChallengeDraft = {id:previous.id, revision:previous.revision, text:this.challengeText, gap:this.challengeGap};
+      }
+      const saved = this.suspendedChallengeDraft;
+      if (saved && game?.id === saved.id && game.revision === saved.revision) {
+        this.challengeText = saved.text;
+        this.challengeGap = saved.gap;
+      } else {
+        this.challengeText = '';
+        this.challengeGap = game?.last ? game.last.at + game.last.size : 0;
+      }
+      if (!game?.replacesActiveGame) { this.suspendedChallengeDraft = null; }
+      this.challengeError = '';
+    } else if (game && previous && game.revision > previous.revision && game.last) {
+      this.challengeGap = game.last.at + game.last.size;
+    }
     this.challengeGame = game;
     if (!game && this.challengeOpen) { this.setChallengeMode(false); }
-    else if (this.challengeOpen && !hadGame) { this.reportPresence(); }
+    else if (this.challengeOpen && !previous) { this.reportPresence(); }
   }
 
   async refreshChallenge(): Promise<void> {
@@ -1318,6 +1355,7 @@ export class ChatStore {
     try {
       const result = await this.api.request<SentenceChallengeResult>(`/conversations/${id}/sentence-challenge`,http.RequestMethod.POST,JSON.stringify(body));
       if (!this.validChallenge(id,token,epoch)) { return false; }
+      if (action === 'turn' && this.challengeGame?.id === body.id) { this.challengeText = ''; }
       if (serial === this.challengeSerial) { this.applyChallenge(result); }
       if (open) { this.setChallengeMode(true); }
       this.refreshChallenge();
@@ -1355,7 +1393,7 @@ export class ChatStore {
   private flushDraftTimer(): void {this.draftPublisher.reset();this.api.cancelScope('draft');clearTimeout(this.ownWritingTimer);this.ownWriting=false;}
   private clearReveal(): void {this.momentTimers.forEach((timer:number)=>{clearTimeout(timer);});this.momentTimers.clear();this.stickerMoments=[]; if (this.feedbackTimer >= 0) { clearTimeout(this.feedbackTimer); this.feedbackTimer = -1; } this.liveFeedback = ''; this.effect = ''; this.revealSticker = ''; this.revealSide = ''; this.revealCount = 0; this.revealPoint = null; }
   private clearFeedback(): void { if (this.starTimer >= 0) { clearTimeout(this.starTimer); this.starTimer = -1; } this.starSide = ''; this.clearReveal(); }
-  motionAllowed(): boolean { return !!this.user?.animations && !this.reducedMotion; }
+  motionAllowed(): boolean { return !!this.user && !this.reducedMotion; }
 
   private updateLatestRich(): void {
     const messages = this.lastMessages.get(this.current?.id || '') || [];
@@ -1555,7 +1593,7 @@ export class ChatStore {
   }
 
   async logout(revoke: boolean = true): Promise<void> {
-    ++this.accessEpoch;this.accessReady=false;this.accessChecking=false;this.accessError='';this.identity.reset();this.safety.reset();
+    this.blocks.reset();
     ++this.pushSyncEpoch;
     this.cloudPush?.update(null).catch(() => {});
     this.notificationsEnabled = false; this.pushStatus = '开启后接收好友消息提醒';
@@ -1584,7 +1622,7 @@ export class ChatStore {
     this.chatPreferences = { writerFont:'hand',writerInk:'purple',readerFont:'original',layout: 'paper', favoriteEmoji: [], recentEmoji: [], favoriteStickers: [], recentStickers: [], stickerPack: 'jelly' }; this.stickerDraft = ''; this.attachmentDrafts = []; this.replyDraft = null; this.latestOwn = null; this.latestPeer = null; this.contextMessages = [];
     this.onSocialSession(); this.referenceLabel = '';
     this.sentenceQueues.forEach((_queue: OutgoingSentence[],id: string) => { this.api.cancelScope('sentence:'+id); }); this.sentenceQueues.clear(); this.parkedDrafts.clear(); this.outgoingPreview = null; this.queuedCount = 0; this.editingSentence = false;
-    this.searchResults = []; this.drafts.clear(); this.lastMessages.clear(); this.peerRevisions.clear(); this.animatedIds.clear(); this.revealEvents.clear(); this.placedSends.clear();this.placementRooms.clear(); this.placedBusy.clear(); this.placedErrors.clear(); this.placingSticker = false; this.placementError = '';
+    this.clearUserSearch(); this.drafts.clear(); this.lastMessages.clear(); this.peerRevisions.clear(); this.animatedIds.clear(); this.revealEvents.clear(); this.placedSends.clear();this.placementRooms.clear(); this.placedBusy.clear(); this.placedErrors.clear(); this.placingSticker = false; this.placementError = '';
     this.historyRevisions.clear(); this.historyViewports.clear(); this.messageMutations.clear(); this.pendingSends.clear(); this.endedRooms.clear(); this.composing = false; this.sending = false;
     this.clearedSequences.clear(); this.clearVersions.clear(); this.listActionBusy.clear(); this.listActionKeys.clear(); ++this.listMutationEpoch;
     this.ownText = ''; this.ownSent = false; this.peerText = ''; this.starSide = ''; this.error = ''; this.notice = '';

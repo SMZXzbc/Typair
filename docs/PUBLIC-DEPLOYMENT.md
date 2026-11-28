@@ -75,19 +75,16 @@ docker compose --env-file deploy/.env -f deploy/compose.yaml exec app node scrip
 
 HTTPS 保护客户端至服务器的传输；当前没有端到端加密，不能宣称服务器无法读取聊天内容。
 
-## 0.2.30 发布准备与可执行更新（2026-10-29）
+## 发布准备与可执行更新
 
-此流程已做本地脚本及模拟验证，尚未登录云主机或在真实 Docker 上执行。APP备案官方核实、华为类别/主体资质、实际短信通道、真机和审核账号验收分别记录为待办，不因服务器准备完成而自动通过。用户先提供 `京ICP备12345678号`，随后补充完整APP号码 `京ICP备12345678号-1A`；当前项目已同步展示完整APP号码，官方记录核验仍为false。
+更新脚本会校验候选版本和数据卷，开放公网流量前验证内部鉴权，并在出错时按阶段处理。
 
 开发电脑先运行：
 
 ```powershell
-node scripts/configure-release-info.mjs --filing-number 京ICP备12345678号-1A
 node scripts/verify-release-readiness.mjs
 node scripts/prepare-server-release.mjs
 ```
-
-备案配置同时生成网页 `web/release-config.json` 和原生 `ReleaseConfig.ets`。配置检查仅核对语法和一致性，不代表官方备案核验；缺少APP完整号码时商店预检会失败。预检缺公网、短信配置、真机或审核账号证据时返回非零并明确列出阻塞，仍可准备服务器安装包。
 
 打包工具只收集列明的源码、部署文件和少量公开原生配置，拒绝符号链接、路径跳转和疑似凭据文件；不打包任何 `.env`、`deploy/secrets`、生产数据、备份、签名、`artifacts`、`node_modules` 或旧发布报告。输出包含逐文件SHA256清单、服务器压缩包及校验值，输出目录不能已存在。打包后若继续修改源码，须重新生成服务器包。
 
@@ -109,8 +106,8 @@ sudo bash /srv/typair/releases/0.2.30/deploy/release-production.sh \
 
 1. 校验候选源码哈希及版本，校验原/新Compose配置，构建候选镜像并校验Caddy配置。确认候选与现有应用使用完全相同的实际命名数据卷；不符即停止。
 2. 给原应用及Caddy镜像保留独立标签。停止Caddy和应用，检查没有其他运行容器挂载数据卷，再离线归档数据库、WAL及附件。快照在原目录 `deploy/releases/<UTC时间戳>/data.tar`，不递归复制旧备份目录。更新会结束内存临时房间。
-3. 用新镜像启动应用，允许其执行数据迁移，但先检查内部版本、五政策、同意和安全接口鉴权。随后开启只允许健康与政策读取的维护代理，其余API返回503，禁止接受新的通信写入。
-4. 从维护代理验证正式HTTPS、HTTP跳转、版本、政策正文和服务端同意状态，通过后再恢复正常路由，执行最终公开鉴权/关闭网页路由检查。
+3. 用新镜像启动应用，允许其执行数据迁移，但先检查内部版本及事件流、账号与拉黑名单接口的鉴权。随后开启只允许健康检查的维护代理，其余API返回503，禁止接受新的通信写入。
+4. 从维护代理验证正式HTTPS、HTTP跳转、版本和未登录访问限制，通过后再恢复正常路由，执行最终公开鉴权/关闭网页路由检查。
 
 **回滚边界：**正常路由开放前失败，会停应用及代理，恢复离线完整数据快照，再启动原应用和Caddy镜像，避免旧代码直接读取已迁移数据库。开始开放正常路由后若最终验收失败，脚本停止应用及公网代理，并保留当前数据和旧快照；此时可能已有新用户写入，禁止自动恢复旧快照。运营者须先另存当前数据、核对新旧差异，再选择修复继续或人工恢复。`deploy/releases/<时间戳>/status` 记录状态，`images.txt` 和 `start-old-images.command` 记录旧镜像与启动命令；单独启动旧镜像不等于完成数据库恢复。
 
@@ -119,16 +116,10 @@ sudo bash /srv/typair/releases/0.2.30/deploy/release-production.sh \
 ## 独立公网验收和发布阻塞
 
 ```powershell
-node scripts/check-release-public.mjs --origin https://api.typair.example --version 0.2.30
+node scripts/check-release-public.mjs --origin https://api.typair.cn --version 0.2.30
 node scripts/verify-release-readiness.mjs --public-report 新生成的公网报告.json
 ```
 
-公开检查只做未登录读取，不创建账号、不发送消息。它核对两个健康地址的精确版本、政策版本及五个HTML、HTTP到同域HTTPS的跳转、安全/同意/事件流接口的401，以及首页、实验室和网页资源的404。不会跳过TLS校验；DNS、证书、HTTP错误和旧版本都记为失败。每次创建新时间戳报告，不覆盖2026-10-18的历史记录。主机内的自检仍需从独立外网和移动数据复查。
+公开检查只做未登录读取，不创建账号、不发送消息。它核对两个健康地址的精确版本及拉黑能力、HTTP 到同域 HTTPS 的跳转、账号/拉黑名单/事件流接口的 401，以及首页、实验室和网页资源的404。不会跳过TLS校验；DNS、证书、HTTP错误和旧版本都记为失败。每次创建新的时间戳报告。主机内的自检仍需从独立外网和移动数据复查。
 
-新部署脚本在数据卷 `backups/public-maintenance-*.json` 与 `backups/public-release-*.json` 保存只含公开检查结果的报告。维护模式报告不能作为商店上线通过证据。商店预检只接受24小时内、同域同版本同政策且检查项齐全的正常公网报告。
-
-`verify-release-readiness.mjs` 默认不读取 `.env`。需要核对服务器生产环境时，可在安全终端由Node `--env-file` 参数注入指定环境文件；输出只有配置是否存在/格式合适的布尔值，永不输出密钥值。Compose已显式传入 `IDENTITY_PROVIDER`、阿里云短信字段与 `IDENTITY_PHONE_PEPPER`；提供方未开通时继续保留身份短信通道阻塞。字段与接入边界见 `docs/IDENTITY-VERIFICATION.md`。仅配置字段齐全不等于短信实发、身份认证或监管审核已经通过。
-
-可通过 `--store-evidence /安全路径/已核实证据.json` 输入运营者已核实的布尔字段：`appFilingVerified`、`qualificationConfirmed`、`realIdentityVerificationConfirmed`、`nativeAcceptancePassed`、`reviewAccountsVerified`、`storeAssetsReady`。这些是运营者声明，工具不自动授予资质或商店审批；缺少外部证据时须继续保持false，不得为消除阻塞而改成true。
-
-2026-10-29北京时间08:58只读公网复查：健康地址实际仍为0.2.28，五个政策页面404，`/api/legal/status`401；HTTP健康地址已308跳转HTTPS，首页及网页版入口404。证据保存在 `artifacts/store-readiness/20261029/public-check-2026-10-29T00-58-22-432Z.json`，没有更新服务器。2026-10-18报告保留原样。
+部署脚本在数据卷 `backups/public-maintenance-*.json` 与 `backups/public-release-*.json` 保存公开验收报告。公网预检只接受 24 小时内、同域同版本且检查项齐全的正常公网报告。
