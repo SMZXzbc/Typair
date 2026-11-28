@@ -1,0 +1,16 @@
+node_modules
+data
+artifacts
+.git
+.env
+deploy/.env
+deploy/secrets
+*private.json
+*service-account*.json
+harmony
+docs
+tests
+*.log
+**/signing
+**/*.p12
+**/*.p7b

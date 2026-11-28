@@ -1,0 +1,29 @@
+{
+    email {$ACME_EMAIL}
+    admin off
+}
+{$DOMAIN} {
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        -Server
+    }
+    # Keep SSE unbuffered and uncompressed; typing uses this same event stream.
+    @events path /api/events
+    handle @events {
+        reverse_proxy app:4317 {
+            flush_interval -1
+            stream_close_delay 5m
+        }
+    }
+    # Public deployment serves the native app backend only.
+    @backend path /health /api/* /legal/privacy.html /legal/terms.html /legal/minors.html /legal/third-parties.html /legal/support.html
+    handle @backend {
+        reverse_proxy app:4317
+    }
+    handle {
+        respond 404
+    }
+    # Access logs are deliberately disabled: URLs may contain private searches.
+}

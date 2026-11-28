@@ -1,0 +1,9 @@
+# Optional: use with compose.yaml after configuring a Huawei service account.
+services:
+  app:
+    environment:
+      HUAWEI_PUSH_PROJECT_ID: ${HUAWEI_PUSH_PROJECT_ID:?请填写 Typair 所属项目的项目 ID}
+      HUAWEI_PUSH_SERVICE_ACCOUNT_FILE: /run/typair-secrets/huawei-push.json
+      HUAWEI_PUSH_TEST_MESSAGE: ${HUAWEI_PUSH_TEST_MESSAGE:-false}
+    volumes:
+      - ./secrets:/run/typair-secrets:ro

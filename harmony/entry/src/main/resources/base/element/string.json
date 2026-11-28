@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "看见每一个正在发生的想法"
+    },
+    {
+      "name": "microphone_reason",
+      "value": "录制你主动选择发送的聊天语音，录音可试听或取消"
+    },
+    {
+      "name": "location_reason",
+      "value": "仅在你点击位置时获取当前位置，确认发送后才会分享给聊天对象"
+    }
+  ]
+}

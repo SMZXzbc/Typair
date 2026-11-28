@@ -1,0 +1,400 @@
+{
+  "packs": [
+    {
+      "id": "jelly",
+      "label": "软糯果冻"
+    },
+    {
+      "id": "doodle",
+      "label": "手绘涂鸦"
+    }
+  ],
+  "count": 48,
+  "totalBytes": 11463634,
+  "assets": [
+    {
+      "id": "jelly-ok",
+      "file": "jelly-ok.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 190291,
+      "sha256": "2afa0a1874713535a57c66f691bd830ae61047900bd9da9e869f93f5279057de"
+    },
+    {
+      "id": "jelly-received",
+      "file": "jelly-received.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 179625,
+      "sha256": "19e1b5a75cb67b5cb31165f818fb99a9e92846703017708b2904561dea81c3fb"
+    },
+    {
+      "id": "jelly-listening",
+      "file": "jelly-listening.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 218033,
+      "sha256": "e94b0a72feec6901a621a497c4323f504f65afa74947293562acc0f58eb69534"
+    },
+    {
+      "id": "jelly-thanks",
+      "file": "jelly-thanks.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 204409,
+      "sha256": "70d4fccc64bd2fbe716eb2ba75d99e5e3b02848f17acf0c6382ebc0f2ff957a5"
+    },
+    {
+      "id": "jelly-coming",
+      "file": "jelly-coming.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 195641,
+      "sha256": "763dbf3b5d356c59f2b230f47569c77166c04087e8b09409a1807ddff04f0a4d"
+    },
+    {
+      "id": "jelly-goodnight",
+      "file": "jelly-goodnight.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 227440,
+      "sha256": "2efd2167eb0af721d8d8a328cb89768f90bf82904dfd924d0e1332a6fc60a909"
+    },
+    {
+      "id": "jelly-happy",
+      "file": "jelly-happy.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 216647,
+      "sha256": "0533eab3ebac4a47bfdfda8aa49c52cb4417aa1eca8a201d84f4f94e3fd9679c"
+    },
+    {
+      "id": "jelly-cry",
+      "file": "jelly-cry.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 192972,
+      "sha256": "2e94961859a18b5f39d54abb7b42755c9797db76e959cdec1bce8d40a2f01083"
+    },
+    {
+      "id": "jelly-sad",
+      "file": "jelly-sad.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 228861,
+      "sha256": "254fa3b22b1eaae0f7fe50113e267596df2680a12119d2fcfe647579a18b971a"
+    },
+    {
+      "id": "jelly-angry",
+      "file": "jelly-angry.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 201777,
+      "sha256": "93b8fd4319b0f7551b60535744788789ec54cde35262db2413060f6bc3d9b3fc"
+    },
+    {
+      "id": "jelly-speechless",
+      "file": "jelly-speechless.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 181489,
+      "sha256": "f99e574751c292f8de7a5067fe720a68dcce185e6e9b7f8a29acea894b3c2f70"
+    },
+    {
+      "id": "jelly-surprised",
+      "file": "jelly-surprised.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 206408,
+      "sha256": "accae49c8326308044921116a8feb39ef10ab88526d0847e792dbb04d4d5dccd"
+    },
+    {
+      "id": "jelly-hug",
+      "file": "jelly-hug.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 254962,
+      "sha256": "cd4c8936e2c85d0e864e124d03306ea2b9d06e1fc0b159ac6247e16a929168d9"
+    },
+    {
+      "id": "jelly-missyou",
+      "file": "jelly-missyou.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 215791,
+      "sha256": "72e9bc50a2d571e069b44605006dfc9afb02934d4bbbdb6318a9c7970b9c7880"
+    },
+    {
+      "id": "jelly-cuddle",
+      "file": "jelly-cuddle.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 237010,
+      "sha256": "17d6f896232dc2f7e2ac04e3e335007595813cf7d4611c48f8f15dcd11b89920"
+    },
+    {
+      "id": "jelly-kiss",
+      "file": "jelly-kiss.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 197028,
+      "sha256": "40885943a79536334042ce4549379cde8fb99a2cbf94db131e3236af28e91580"
+    },
+    {
+      "id": "jelly-waiting",
+      "file": "jelly-waiting.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 230794,
+      "sha256": "a004272ef3c3a7ee781bdbd1733a72dfd0a5ffcc18f429603ef945879ca9989f"
+    },
+    {
+      "id": "jelly-catch",
+      "file": "jelly-catch.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 188987,
+      "sha256": "3c6d0df86b616e3167c87cb862c5a2d7120f3647cf4295ed79489d18e347c794"
+    },
+    {
+      "id": "jelly-peek",
+      "file": "jelly-peek.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 184444,
+      "sha256": "d3c42b37e709994b845f516ce1833d51c6d46c9559ce5b6a4fad373771627efb"
+    },
+    {
+      "id": "jelly-innocent",
+      "file": "jelly-innocent.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 187624,
+      "sha256": "167e4277d834f10531679f88ffedd0288362960b4067deb3ed54d149a4d66935"
+    },
+    {
+      "id": "jelly-proud",
+      "file": "jelly-proud.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 195334,
+      "sha256": "57b5dc8c6f60c289bb445563e4cb6bf35c3e3d7e85604e0d9dd41a3172bff509"
+    },
+    {
+      "id": "jelly-relax",
+      "file": "jelly-relax.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 189759,
+      "sha256": "243ce6f356c0c14081b54e90853a6797658a66dad13ee1128dc0e23c563840e0"
+    },
+    {
+      "id": "jelly-broken",
+      "file": "jelly-broken.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 224876,
+      "sha256": "76f7fb238dbc4bb0fe58dab8840c8d4dc6614ffc1a954dbb17920685c0430c48"
+    },
+    {
+      "id": "jelly-tap",
+      "file": "jelly-tap.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 210958,
+      "sha256": "63b13c7a971405f20827e3554a1ae613d9ea7229c3f668ecbce8321f3ca8b8d6"
+    },
+    {
+      "id": "doodle-ok",
+      "file": "doodle-ok.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 244790,
+      "sha256": "5bb5fd8d595dde4c93be52be79ec402799389df5b213afc5febbf600c1a07cae"
+    },
+    {
+      "id": "doodle-received",
+      "file": "doodle-received.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 269561,
+      "sha256": "523d322beb6938652b64a72a40f83b5e51206ee4bd89330b9660b165512af034"
+    },
+    {
+      "id": "doodle-listening",
+      "file": "doodle-listening.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 291236,
+      "sha256": "597440a288615c6919e890bb0d3f9850988f95fe4c1a7594d7af9f15f09209af"
+    },
+    {
+      "id": "doodle-thanks",
+      "file": "doodle-thanks.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 218400,
+      "sha256": "ec32340e8450b8e3a6e10b270d39c19a75eea80081ee59c81582fc66dfa8c0fd"
+    },
+    {
+      "id": "doodle-coming",
+      "file": "doodle-coming.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 295290,
+      "sha256": "bc6c19f8da7b7a9fcb3b7e6a11cbb9574b8a8124414a8fdafa40ba21987f8f76"
+    },
+    {
+      "id": "doodle-goodnight",
+      "file": "doodle-goodnight.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 246386,
+      "sha256": "0d152a6f7726bbf53eeac8ec315b2ebb64501ab5cc28d0cfbce07045cb1c7305"
+    },
+    {
+      "id": "doodle-happy",
+      "file": "doodle-happy.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 266902,
+      "sha256": "c1960b3fea313bbefa826ddd7d6272afbd31bdfa4a8cf60d69da0184b7e78282"
+    },
+    {
+      "id": "doodle-cry",
+      "file": "doodle-cry.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 306812,
+      "sha256": "88075fccc44d89ede0b14313c4ef9f8f12698235222a3d08b5a7f4446ead34bf"
+    },
+    {
+      "id": "doodle-sad",
+      "file": "doodle-sad.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 314238,
+      "sha256": "fb4f4c4d7f96c1a15261c61b770be048d35a1fd6a17c230986ecab8004091e50"
+    },
+    {
+      "id": "doodle-angry",
+      "file": "doodle-angry.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 262520,
+      "sha256": "ed086ed8d4f2bb869947714227bcce3e9c2ccb9adb0209ecce5643c976dc2681"
+    },
+    {
+      "id": "doodle-speechless",
+      "file": "doodle-speechless.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 264543,
+      "sha256": "5bee4b7a1dfd6644de1afbb16fbebbcaa8d89168aa53e813953dc71fb95cf25c"
+    },
+    {
+      "id": "doodle-surprised",
+      "file": "doodle-surprised.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 280075,
+      "sha256": "752fe626a6d4b47cabccb69d4d82903fcac672c25fdb4fa09622bf3444f8ff61"
+    },
+    {
+      "id": "doodle-hug",
+      "file": "doodle-hug.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 250177,
+      "sha256": "3c54a356bfc7215bc1e2e46a9ee64ab15c15a7c758009b51ef9b86c1394fa46f"
+    },
+    {
+      "id": "doodle-missyou",
+      "file": "doodle-missyou.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 264206,
+      "sha256": "2f3a9be92a5cfd90323e01b06a0fed70459c76e209876d5962d2e1a915e7cffc"
+    },
+    {
+      "id": "doodle-cuddle",
+      "file": "doodle-cuddle.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 308696,
+      "sha256": "3169d9e5c8068eb712a54852d3885cce3143d02d06569be8603f3534ce378bcd"
+    },
+    {
+      "id": "doodle-kiss",
+      "file": "doodle-kiss.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 252139,
+      "sha256": "35c8b696fd0149dc74d9897a7b61ebe9d3f9a4d0c6142943b2898f92060f5f14"
+    },
+    {
+      "id": "doodle-waiting",
+      "file": "doodle-waiting.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 278242,
+      "sha256": "c99bb569c457e849d889ae933b833c0e05a58b27e9a4212bf8bd5b238aff0ecd"
+    },
+    {
+      "id": "doodle-catch",
+      "file": "doodle-catch.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 322350,
+      "sha256": "cc99782b3170e47ebb9708734feda0ce5f95cf3c877d51a88145ce7b1d9a1b78"
+    },
+    {
+      "id": "doodle-peek",
+      "file": "doodle-peek.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 217942,
+      "sha256": "f96b98bbbd079e4be3c57a44d9941de5f597e2cb693cf782ef44c1a52723de09"
+    },
+    {
+      "id": "doodle-innocent",
+      "file": "doodle-innocent.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 224214,
+      "sha256": "8fcaf1e41fbdeaf6af2e4d5d8364d2868cf087b14ce0c88cb437208e0562693a"
+    },
+    {
+      "id": "doodle-proud",
+      "file": "doodle-proud.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 310883,
+      "sha256": "fa025fb10e2310b0bc20f6fc5e7fec19bbb12573b6c2bdc94a39df2d4babebf0"
+    },
+    {
+      "id": "doodle-relax",
+      "file": "doodle-relax.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 289969,
+      "sha256": "3a8d357b8b8067baef40490ee5e85a557bce21a65eed1c705ba479fde53de2f6"
+    },
+    {
+      "id": "doodle-broken",
+      "file": "doodle-broken.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 269836,
+      "sha256": "8dc53c6e2187404498f967d173e29dd20e0224106446c60154637927c0dcf890"
+    },
+    {
+      "id": "doodle-tap",
+      "file": "doodle-tap.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 253067,
+      "sha256": "10fbb43a5372f84b3f01d1527581a4fe99166b2b46ec7cce1405d88c193651e6"
+    }
+  ]
+}

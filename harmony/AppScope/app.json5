@@ -1,0 +1,10 @@
+{
+  "app": {
+    "bundleName": "com.chating.local",
+    "vendor": "chat-ing",
+    "versionCode": 200030,
+    "versionName": "0.2.30",
+    "icon": "$media:typair_launcher",
+    "label": "$string:app_name"
+  }
+}

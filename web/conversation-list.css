@@ -1,0 +1,43 @@
+.conversation-shell{position:relative;overflow:hidden;background:#fff;--swipe-offset:0px;--action-width:244px}
+.conversation-shell .conversation{position:relative;z-index:1;width:100%;margin:0;background:#fff;transform:translateX(var(--swipe-offset));transition:transform 180ms ease-out;touch-action:pan-y}
+.conversation-shell.dragging .conversation{transition:none;will-change:transform}
+.conversation.has-unread .row-desc{padding-inline-end:44px}
+.conversation-shell:has(.unread-badge[data-dragging]){overflow:visible;z-index:2}
+.unread-badge{
+  position:absolute;
+  z-index:2;
+  inset-inline-end:0;
+  top:calc(50% - 12px);
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  width:44px;
+  height:44px;
+  padding:0;
+  background:transparent;
+  cursor:grab;
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+}
+.unread-badge .unread-count{display:grid;place-items:center;padding-block:0;white-space:nowrap}
+.unread-badge[data-dragging]{cursor:grabbing}
+.unread-badge[data-released]{pointer-events:none}
+.unread-badge[data-released] .unread-count{animation:unread-badge-release 160ms ease-out forwards}
+.conversation-shell.is-open .unread-badge{visibility:hidden}
+@keyframes unread-badge-release{to{opacity:0;transform:scale(.45)}}
+@media(prefers-reduced-motion:reduce){.unread-badge[data-released] .unread-count{animation:none;opacity:0}}
+body[data-motion="off"] .unread-badge[data-released] .unread-count{animation:none;opacity:0}
+.conversation-actions{position:absolute;inset:0 0 0 auto;width:var(--action-width);display:flex;visibility:hidden;pointer-events:none}
+.conversation-shell.is-open .conversation-actions{visibility:visible;pointer-events:auto}
+.conversation-actions button{flex:76;min-width:0;border:0;border-radius:0;color:#6f5a8c;background:#e6dff1;font-size:14px;padding:0 6px;white-space:nowrap;text-overflow:clip;overflow:visible}
+.conversation-actions button:nth-child(2){background:#eee8e4;color:#766d7c}
+.conversation-actions button:nth-child(3){background:#f1e0e2;color:#8c5f69;flex:68}
+.conversation-actions button:first-child{flex:100}
+.app:has(>.identity-topbar)>.page-content,.app:has(>.identity-topbar)>.topbar{touch-action:pan-y}
+@media(prefers-reduced-motion:reduce){.conversation-shell .conversation{transition:none}}
+body[data-motion="off"] .conversation-shell .conversation{transition:none}
+
+.app:has(#chat-search:focus) .tabs,.app:has(#contact-search:focus) .tabs{display:none}
+.app:has(#contact-search) .search-box{margin-bottom:12px}
+.contacts-page{padding:13px 15px 0;border-radius:22px 22px 0 0;background:white}

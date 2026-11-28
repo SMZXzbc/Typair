@@ -1,0 +1,1 @@
+{"network-security-config":{"base-config":{"cleartextTrafficPermitted":false,"trust-anchors":[{"certificates":"/etc/security/certificates"}]},"domain-config":[{"domains":[{"name":"127.0.0.1"},{"name":"localhost"},{"name":"10.0.2.2"}],"cleartextTrafficPermitted":true}]}}

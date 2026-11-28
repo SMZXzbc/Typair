@@ -1,0 +1,28 @@
+/* All operation motion obeys both the account setting and system preference.
+   Existing splash timing and typography are deliberately independent. */
+.device .modal-overlay, .device .modal { animation: none; }
+.device .toast { animation: none; }
+body[data-motion="on"] .device button:not(:disabled) {
+  transition: scale 120ms cubic-bezier(.2,.75,.25,1), background-color 140ms, box-shadow 140ms;
+}
+body[data-motion="on"] .device button:not(:disabled):active { scale: .97; }
+body[data-motion="on"] .device :is(.icon-btn,.home-plus,.auth-submit):not(:disabled):active { scale: .93; }
+body[data-motion="off"] .device button { transition: none; }
+body[data-motion="off"] .device :is(#app,#modal-root,#social-modal-root,#crop-root,#media-viewer) *,
+body[data-motion="off"] .device :is(#app,#modal-root,#social-modal-root,#crop-root,#media-viewer) *::before,
+body[data-motion="off"] .device :is(#app,#modal-root,#social-modal-root,#crop-root,#media-viewer) *::after { transition: none; }
+body[data-motion="off"] .device .live-text.typing::after,
+body[data-motion="off"] .device :is(.panel-flash,.sparkle,.reaction-burst) { animation: none; }
+.home-actions-menu { transform-origin: top right; }
+.motion-particle { position: absolute; pointer-events: none; z-index: 3; }
+.motion-confirm-ring { width: 40px; height: 40px; border: 1px solid #a893dc; border-radius: 50%; right: 22px; bottom: 17px; }
+.motion-star { color: #a68bd4; font-size: 19px; left: var(--star-x); bottom: 24px; line-height: 1; }
+.motion-star:nth-of-type(2n) { color: #829ee0; font-size: 15px; }
+.motion-reaction { right: 25px; bottom: 35px; font-size: 28px; }
+.media-viewer-stage[data-zoomed="true"] { cursor: grab; }
+.media-viewer-stage[data-dragging="true"] { cursor: grabbing; user-select: none; }
+body[data-motion="off"] .motion-particle { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  body .device button { transition: none !important; scale: none !important; }
+  .motion-particle { display: none; }
+}

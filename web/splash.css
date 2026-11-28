@@ -1,0 +1,9 @@
+/* Independent of business rendering; geometry matches the original large icon. */
+.brand-splash{position:absolute;inset:0;z-index:50;overflow:hidden;background:var(--paper,#fcfaf6);container-type:size;touch-action:none;user-select:none;isolation:isolate}
+.brand-content{position:absolute;inset:0;background:var(--paper,#fcfaf6)}
+.brand-splash .splash-icon,.brand-splash .splash-wordmark{position:absolute;display:block;left:50%;width:min(160px,36cqw,20cqh);height:auto;stroke:none;flex:none;overflow:visible}
+.splash-icon{top:43.36cqh;aspect-ratio:1;transform:translate(-50%,-50%)}
+.brand-splash .splash-wordmark{bottom:11.55cqh;width:min(160px,36cqw,22cqh);aspect-ratio:498/176;transform:translateX(-50%)}
+.device.is-booting>.app,.device.is-booting>.device-status,.device.is-booting>.home-indicator,.device.is-booting>#modal-root,.device.is-booting>#toast{visibility:hidden}
+.device.is-booting.is-entering>.app,.device.is-booting.is-entering>.device-status,.device.is-booting.is-entering>.home-indicator{visibility:visible}
+@media(max-width:480px) and (max-height:550px){.device.is-booting{min-height:0;height:100dvh}}

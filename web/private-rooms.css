@@ -1,0 +1,19 @@
+.room-privacy-note{flex:none;background:transparent;border:0;text-align:center;color:#87768d;font-size:11px;line-height:1.6;padding:3px 8px 8px}
+.device.room-covered #app{visibility:hidden}
+.room-admission{display:flex;align-items:center;gap:7px;padding:8px 10px;background:#f1eaf2;border-radius:10px;margin-bottom:8px;font-size:12px;flex-wrap:wrap}
+.room-admission>span{flex:1;min-width:100px;overflow-wrap:anywhere}
+.room-admission button{min-height:36px;white-space:nowrap}
+.room-waiting{display:flex;flex:1;min-height:0;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px;gap:18px;background:#faf7f2}
+.room-waiting-mark svg{width:42px;height:42px;color:#9b88aa}
+.room-waiting h2{font-size:19px;color:#65556d;font-weight:500}
+.room-waiting p{font-size:13px;color:#8c7e90;line-height:1.9}
+.room-privacy-cover{position:absolute;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;background:#faf7f2;color:#65556d;padding:24px;text-align:center}
+.room-privacy-cover>div{max-width:340px;display:flex;align-items:center;flex-direction:column;gap:18px}
+.room-privacy-cover p{font-size:13px;line-height:1.8;color:#8c7e90}
+.private-room-row{width:100%;text-align:left}
+.chat-live:has(.room-privacy-note) .draft-input{user-select:text}
+.history-page:has(+.room-privacy-cover){user-select:none}
+@media(max-height:620px){.room-privacy-note{font-size:10px;padding-bottom:4px}.room-admission{padding:4px 8px;margin-bottom:4px}.room-admission button{min-height:30px}.room-waiting{gap:12px}}
+
+.room-sharing-toggle{flex:none;font-size:11px;padding:4px 6px;color:#8a739e;border-radius:7px;background:#eee6f1;min-height:26px}
+.room-sharing-toggle[aria-pressed="true"]{background:#e3d5e9;color:#675173}

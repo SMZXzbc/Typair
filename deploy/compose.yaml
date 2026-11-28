@@ -1,0 +1,63 @@
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      PUBLIC_ORIGIN: https://${DOMAIN:?请先在 deploy/.env 中填写 DOMAIN}
+      TRUST_PROXY: "1"
+      HOST: 0.0.0.0
+      PORT: "4317"
+      DATA_DIR: /app/data
+      HUAWEI_ACCOUNT_CLIENT_ID: ${HUAWEI_ACCOUNT_CLIENT_ID:-}
+      IDENTITY_PROVIDER: ${IDENTITY_PROVIDER:-}
+      ALIYUN_SMS_ACCESS_KEY_ID: ${ALIYUN_SMS_ACCESS_KEY_ID:-}
+      ALIYUN_SMS_ACCESS_KEY_SECRET: ${ALIYUN_SMS_ACCESS_KEY_SECRET:-}
+      ALIYUN_SMS_SECURITY_TOKEN: ${ALIYUN_SMS_SECURITY_TOKEN:-}
+      ALIYUN_SMS_SIGN_NAME: ${ALIYUN_SMS_SIGN_NAME:-}
+      ALIYUN_SMS_TEMPLATE_CODE: ${ALIYUN_SMS_TEMPLATE_CODE:-}
+      IDENTITY_PHONE_PEPPER: ${IDENTITY_PHONE_PEPPER:-}
+    volumes:
+      - app_data:/app/data
+    networks:
+      - private
+    mem_limit: 768m
+    cpus: 1.5
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:?请填写 DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?请填写证书通知邮箱 ACME_EMAIL}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - private
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+networks:
+  private:
+volumes:
+  app_data:
+  caddy_data:
+  caddy_config:

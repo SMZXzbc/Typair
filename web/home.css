@@ -1,0 +1,57 @@
+/* A compact identity header, one search field and the message list. */
+.device:has(.messages-header),.app:has(.messages-header) { background: #f2f4ff; }
+.identity-topbar {
+  flex: none;
+  min-height: 78px;
+  padding: 12px 17px 14px;
+  gap: 12px;
+}
+.identity-topbar .my-identity { min-width: 0; gap: 10px; flex: 1; padding: 0; }
+.identity-topbar .my-identity .avatar { width: 43px; height: 43px; border-radius: 50%; font-size: 21px; }
+.identity-topbar .my-identity > span:last-child { min-width: 0; flex: 1; }
+.identity-topbar .my-identity strong { display: block; font-size: 19px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.identity-topbar .my-identity small { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #777c8f; margin-top: 2px; }
+.identity-topbar .connection-dot { width: 7px; height: 7px; flex: none; }
+.identity-topbar .connection-dot.online { background: #31c789; }
+.identity-topbar .home-plus { width: 42px; height: 42px; border-radius: 50%; color: #3f4256; background: transparent; }
+.identity-topbar .home-plus svg { width: 27px; height: 27px; stroke-width: 1.6; }
+.identity-topbar .home-plus:hover { background: #e9eafa; }
+.messages-page { border-radius: 22px 22px 0 0; background: white; padding: 13px 15px 0; }
+.messages-search { position: relative; min-height: 43px; padding: 10px 14px; border: 0; border-radius: 10px; background: #f4f4f7; margin: 0 0 9px; }
+.messages-search svg { width: 17px; height: 17px; color: #9899a5; }
+.messages-search input { padding: 1px 0; font-size: 14px; line-height: 20px; color: #414153; }
+.messages-search input::placeholder { color: #8d8f9c; }
+.messages-search:has(input:placeholder-shown):not(:focus-within) { justify-content: center; gap: 7px; }
+.messages-search:has(input:placeholder-shown):not(:focus-within) input { width: 36px; }
+.messages-page .conversation { min-height: 79px; padding: 15px 2px; gap: 12px; border-color: #f1f1f6; }
+.messages-page .avatar { width: 47px; height: 47px; border-radius: 50%; font-size: 21px; }
+.messages-page .row-title { gap: 6px; font-size: 15px; line-height: 1.5; font-weight: 550; }
+.messages-page .row-title .name { flex: 1; max-width: none; }
+.messages-page .row-title .tag { font-size: 9px; flex: none; padding: 1px 4px; }
+.messages-page .row-time { font-size: 10px; color: #999ba6; }
+.messages-page .row-desc { font-size: 12px; line-height: 1.5; margin-top: 4px; color: #878a99; }
+.app:has(.messages-header) > .tabs { background: #f8f8fd; padding-top: 9px; }
+.messages-page .empty-state { padding-top: 68px; }
+.messages-page .empty-illustration { width: 70px; height: 70px; border-radius: 50%; transform: none; margin-bottom: 18px; }
+.messages-page .empty-illustration::after { display: none; }
+.messages-page .empty-state h2 { font-size: 15px; }
+.messages-page .empty-state p { font-size: 12px; }
+.home-menu-overlay { position: absolute; inset: 0; z-index: 30; background: #24273524; container-type: size; }
+.home-actions-menu {
+  position: absolute;
+  top: var(--menu-top, 80px);
+  right: var(--menu-right, 16px);
+  width: min(218px, calc(100% - 24px));
+  border-radius: 13px;
+  background: white;
+  box-shadow: 0 12px 40px #2928401f;
+}
+.home-menu-items { max-height: calc(100cqh - var(--menu-top, 80px) - 12px); overflow: auto; padding: 8px 0; border-radius: inherit; }
+.home-actions-menu::before { content: ""; position: absolute; top: -7px; right: 15px; width: 14px; height: 14px; background: white; transform: rotate(45deg); }
+.home-actions-menu button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 53px; padding: 12px 18px; text-align: left; font-size: 14px; color: #3e3f51; }
+.home-actions-menu button svg { width: 21px; height: 21px; stroke-width: 1.6; color: #5b5d73; }
+.home-actions-menu button:hover,.home-actions-menu button:focus-visible { background: #f3f2fb; outline-offset: -3px; }
+@media(max-height: 550px) {
+  .identity-topbar { min-height: 68px; padding-top: 8px; padding-bottom: 8px; }
+  .messages-page .empty-state { padding-top: 25px; }
+}

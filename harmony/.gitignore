@@ -1,0 +1,9 @@
+.hvigor/
+oh_modules/
+build/
+entry/build/
+.idea/
+*.p12
+*.p7b
+*.cer
+*.csr

@@ -1,0 +1,22 @@
+.chat-topbar.chat-centered{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;grid-template-rows:52px;gap:0;padding:6px 12px 4px;min-height:62px;background:#fcfbff;border-bottom:1px solid #f3f0f9;touch-action:pan-y}
+.chat-topbar.chat-centered.has-invite{grid-template-columns:88px minmax(0,1fr) 88px}
+.chat-centered .chat-identity{grid-column:2;grid-row:1;display:flex;justify-content:center;align-items:center;gap:9px;min-width:0}
+.chat-centered .avatar{width:36px;height:36px;min-width:36px;border-radius:12px;margin:0;font-size:18px}
+.chat-centered .heading{flex:0 1 auto;min-width:0;max-width:calc(100% - 45px)}
+.chat-centered .heading h1{font-size:17px;font-weight:550;letter-spacing:.3px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;margin:0;line-height:1.5;text-align:left}
+.chat-centered .chat-presence,.chat-centered .chat-history-label{font-size:10px;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.5}
+.chat-centered .chat-header-actions{grid-column:3;grid-row:1;display:flex;justify-content:flex-end}
+.chat-centered .chat-header-actions .icon-btn{width:44px;height:44px;margin:0;background:transparent;color:#55536d}
+.chat-centered .chat-header-actions .icon-btn svg{width:23px;height:23px}
+.chat-header-spacer{grid-column:1;grid-row:1;pointer-events:none}
+.chat-live,.history-page{touch-action:pan-y}
+.chat-peer-scroll,.chat-live .live-text,.history-scroll,#history-surface{touch-action:pan-y}
+.chat-live.is-editing .peer-panel{flex:0 0 clamp(64px,24%,110px);min-height:64px}
+.chat-live.is-editing .self-panel{flex:1 1 0;min-height:95px}
+.chat-live.is-editing .self-panel .draft-input{min-height:42px;max-height:none;font-size:19px;line-height:1.55}
+.chat-live.is-editing .writing-panel{padding:10px 13px;border-radius:18px}
+.chat-live.is-editing .panel-head{margin-bottom:5px}
+.chat-live.is-editing .chat-preview{max-height:54px}.chat-live.is-editing .chat-preview img{max-height:42px;width:42px}
+.chat-live.is-editing .chat-toolbar{flex-shrink:0;min-height:44px;margin-top:0;padding-top:0}
+@media(max-height:430px){.chat-live.is-editing .peer-panel{display:none}.chat-topbar.chat-centered{grid-template-rows:44px;min-height:50px;padding-top:2px;padding-bottom:2px}.chat-live.is-editing .self-panel{min-height:78px}.chat-live.is-editing .self-panel .draft-input{min-height:32px;font-size:17px}}
+@media(prefers-color-scheme:dark){.chat-topbar.chat-centered{background:#1e1a25;border-color:#393042}.chat-centered .chat-header-actions .icon-btn{color:#c0a8de}}

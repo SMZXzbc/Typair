@@ -1,0 +1,53 @@
+{
+  "name": "typair",
+  "version": "0.2.30",
+  "private": true,
+  "type": "module",
+  "description": "Typair 本地双人实时文字聊天与鸿蒙客户端",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/main.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:ui": "node scripts/verify-mobile.mjs",
+    "test:experience": "node scripts/verify-mobile.mjs",
+    "test:native": "node --test harmony/tests/*.test.mjs",
+    "build:legal": "node scripts/build-legal.mjs",
+    "test:privacy": "node scripts/verify-privacy-release.mjs",
+    "test:branding": "node scripts/verify-branding.mjs",
+    "test:auth": "node scripts/verify-auth.mjs",
+    "test:home-profile": "node scripts/verify-home-profile.mjs",
+    "test:profile-redesign": "node scripts/verify-profile-redesign.mjs",
+    "test:profile-immersive": "node scripts/verify-profile-immersive.mjs",
+    "test:flow-motion": "node scripts/verify-mobile.mjs",
+    "test:chat-upgrade": "node scripts/verify-chat-upgrade.mjs",
+    "test:quote-reveal": "node scripts/verify-quote-reveal.mjs",
+    "test:sticker-drag": "node scripts/verify-sticker-drag.mjs",
+    "test:sticker-flight": "node scripts/verify-sticker-flight.mjs",
+    "build:stickers": "node scripts/build-quote-stickers.mjs && node harmony/sync-chat-assets.mjs",
+    "test:mobile": "node scripts/verify-mobile.mjs",
+    "test:conversation-list": "node scripts/verify-conversation-list.mjs",
+    "test:chat-calendar": "node scripts/verify-chat-calendar.mjs",
+    "test:chat-layout": "node scripts/verify-chat-layout.mjs",
+    "test:history-refinement": "node scripts/verify-history-refinement.mjs",
+    "test:interaction-fixes": "node scripts/verify-interaction-fixes.mjs",
+    "test:shared-writing": "node scripts/verify-shared-writing.mjs",
+    "test:paper-polish": "node scripts/verify-paper-polish.mjs",
+    "test:history-paper": "node scripts/verify-history-paper.mjs",
+    "test:sticker-play": "node scripts/verify-sticker-play.mjs",
+    "test:private-rooms": "node scripts/verify-private-rooms.mjs",
+    "test:text-marks": "node --test tests/text-marks.test.mjs harmony/tests/native-text-marks.test.mjs",
+    "test:writing-tools": "node scripts/verify-writing-tools.mjs",
+    "test:continuous-send": "node scripts/verify-continuous-send.mjs",
+    "test:continuity": "node scripts/verify-continuity.mjs",
+    "test:same-page": "node scripts/verify-same-page.mjs",
+    "test:paper-stars": "node scripts/verify-paper-stars.mjs",
+    "test:deployment": "node --test --test-isolation=none tests/deployment.test.mjs",
+    "test:safety": "node --test tests/safety.test.mjs tests/identity-verification.test.mjs",
+    "check:release": "node scripts/verify-release-readiness.mjs"
+  },
+  "dependencies": {
+    "sharp": "0.35.5"
+  }
+}
