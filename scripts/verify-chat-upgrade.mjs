@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import { EMOJI_CATEGORIES, STICKERS, QUICK_REACTIONS, LIVE_REACTIONS } from '../web/chat-catalog.js';
 import { pcmWav } from '../web/voice-recorder.js';
 import { createQaReport, flushBrowserTasks, holdFirstResponse, withTimeout } from './qa-harness.mjs';
+import { syncSharedAssets } from '../harmony/sync-shared-assets.cjs';
 
 // Every account, message and uploaded byte belongs to this random-port memory
 // fixture. This script never reads the user's DATA_DIR or service on port 4317.
@@ -80,6 +81,7 @@ async function shortGeometry(page, name) {
 try {
   await mkdir(output, { recursive:true });
   await record('仅48个原创小引号，手机与网页图片完全一致且可解码', async () => {
+    syncSharedAssets(resolve('harmony/entry'));
     assert.equal(EMOJI_CATEGORIES.length,0);assert.equal(STICKERS.length,48);assert.equal(new Set(STICKERS.map(s=>s.id)).size,48);
     for(const pack of ['jelly','doodle'])assert.equal(STICKERS.filter(s=>s.pack===pack).length,24);
     for(const id of QUICK_REACTIONS.concat(LIVE_REACTIONS))assert.ok(STICKERS.some(s=>s.id===id));

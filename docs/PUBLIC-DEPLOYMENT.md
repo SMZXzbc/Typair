@@ -48,8 +48,6 @@ node scripts/configure-service.mjs --development --origin http://10.21.168.31:43
 
 公网 Caddy 只转发 `/api/*` 和健康检查 `/health`，保留 `/api/events` 的不缓冲事件流。首页、`/index.html`、`/lab.html` 及网页静态资源统一返回 404。此配置用于只提供鸿蒙 App 与后台接口的部署；本地开发仍可使用网页。
 
-`deploy/apply-api-only.sh` 是旧版代理路由脚本，只更新 Caddy，不能用来升级应用、部署新增接口或完成本版发布。完整更新使用下述 `release-production.sh`。旧脚本仍保留用于历史核对。
-
 ## 验收
 
 - 从移动数据网络访问 `https://实际域名/api/health`，核对版本及 `samePage` 能力；检查证书链有效、HTTP 跳转 HTTPS。

@@ -1,12 +1,10 @@
-import { mkdir, writeFile, copyFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { EMOJI_CATEGORIES, STICKERS, STICKER_PACKS, LEGACY_STICKER_LABELS, QUICK_REACTIONS, LIVE_REACTIONS } from '../web/chat-catalog.js';
+import { syncSharedAssets } from './sync-shared-assets.cjs';
 const base = new URL('./entry/src/main/', import.meta.url);
 const serialize = value => JSON.stringify(value, null, 2);
 const legacy = Object.entries(LEGACY_STICKER_LABELS).map(([id, label]) => ({ id, label, pack: 'legacy', keywords: '', file: `${id}.svg` }));
 await writeFile(new URL('ets/model/ChatCatalog.ets', base), `// Generated from web/chat-catalog.js by harmony/sync-chat-assets.mjs.\nexport interface EmojiEntry { emoji: string; keywords: string; }\nexport interface EmojiCategory { id: string; label: string; items: EmojiEntry[]; }\nexport interface StickerEntry { id: string; label: string; keywords: string; pack: string; file: string; }\nexport interface StickerPack { id: string; label: string; }\nexport const STICKER_PACKS: StickerPack[] = ${serialize(STICKER_PACKS)};\nexport const EMOJI_CATEGORIES: EmojiCategory[] = ${serialize(EMOJI_CATEGORIES)};\nexport const STICKERS: StickerEntry[] = ${serialize(STICKERS)};\nconst LEGACY: StickerEntry[] = ${serialize(legacy)};\nexport function stickerFile(id: string): string { return STICKERS.find((s: StickerEntry) => s.id === id)?.file || LEGACY.find((s: StickerEntry) => s.id === id)?.file || ''; }\nexport function stickerThumbnail(id: string): string { const file = stickerFile(id); return (file.endsWith('.png') ? 'sticker-thumbs/' : 'stickers/') + file; }\nexport function stickerLabel(id: string): string { return STICKERS.find((s: StickerEntry) => s.id === id)?.label || LEGACY.find((s: StickerEntry) => s.id === id)?.label || '贴纸'; }\nexport function ownSticker(id: string): boolean { return STICKERS.some((s: StickerEntry) => s.id === id); }\nexport const QUICK_REACTIONS: string[] = ${serialize(QUICK_REACTIONS)};\nexport const LIVE_REACTIONS: string[] = ${serialize(LIVE_REACTIONS)};\n`);
-await mkdir(new URL('resources/rawfile/stickers/', base), { recursive: true });
-for (const sticker of [...STICKERS, ...legacy]) await copyFile(new URL(`../web/assets/stickers/${sticker.file}`, import.meta.url), new URL(`resources/rawfile/stickers/${sticker.file}`, base));
+syncSharedAssets(fileURLToPath(new URL('./entry/', import.meta.url)));
 console.log(`Native catalog: ${EMOJI_CATEGORIES.reduce((sum, category) => sum + category.items.length, 0)} entries, ${STICKERS.length} stickers.`);
-
-await mkdir(new URL('resources/rawfile/sticker-thumbs/', base), { recursive: true });
-for (const sticker of STICKERS) await copyFile(new URL(`../web/assets/sticker-thumbs/${sticker.file}`, import.meta.url), new URL(`resources/rawfile/sticker-thumbs/${sticker.file}`, base));

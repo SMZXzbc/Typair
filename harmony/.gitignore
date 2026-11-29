@@ -7,3 +7,14 @@ entry/build/
 *.p7b
 *.cer
 *.csr
+
+/entry/src/main/resources/rawfile/fonts/
+/entry/src/main/resources/rawfile/stickers/
+/entry/src/main/resources/rawfile/sticker-thumbs/
+/entry/src/main/resources/rawfile/chat-icons/*.svg
+!/entry/src/main/resources/rawfile/chat-icons/plus.svg
+!/entry/src/main/resources/rawfile/chat-icons/smile.svg
+/entry/src/main/resources/base/media/typair_quote_one.svg
+/entry/src/main/resources/base/media/typair_quote_two.svg
+/entry/src/main/resources/base/media/typair_wordmark_mask.svg
+/entry/src/main/resources/base/media/typair_wordmark_mask_raster.png

@@ -48,10 +48,14 @@ try {
   page.on('request', request => { if (/\/api\/social\/(feed|posts|notifications|invitations)(\/|\?|$)/.test(request.url())) retiredRequests.push(request.url()); });
   await page.addInitScript(token => sessionStorage.setItem('chat-ing:single:token', token), owner.token);
   await page.goto(origin); await page.locator('#brand-splash').waitFor({ state: 'detached' }); await page.locator('#chat-search').waitFor();
-  await check('主导航包含消息、联系人与设置，个人主页没有动态入口', async () => {
-    assert.deepEqual(await page.locator('.tabs .tab > span:last-of-type').allTextContents(), ['消息', '联系人', '设置']);
+  await check('主导航包含消息和联系人，设置从个人主页打开，主页没有动态入口', async () => {
+    assert.deepEqual(await page.locator('.tabs .tab > span:last-of-type').allTextContents(), ['消息', '联系人']);
     await profile(); assert.equal(await page.getByText('生活碎片', { exact: true }).count(), 0);
     for (const name of ['author-feed', 'profile-record', 'notifications', 'invitations', 'compose']) assert.equal(await social(name).count(), 0);
+    await action('open-settings').click();
+    await page.getByRole('heading', { name: '设置', exact: true }).waitFor();
+    await action('settings-back').click();
+    await page.locator('.profile-hub').waitFor();
     await page.screenshot({ path: resolve(output, '01-profile.png') });
   });
   await check('资料请求未完成时立即返回，迟到响应不能重新打开页面', async () => {
@@ -66,8 +70,13 @@ try {
     await home(); await page.locator(`[data-action="open-conversation"][data-id="${conversation.id}"]`).click(); await page.locator('#draft-input').waitFor(); await chatNavigate(page, 'show-history'); await page.locator('#history-surface').waitFor();
     await page.goBack(); await page.locator('#draft-input').waitFor(); await page.goBack(); await page.locator('#chat-search').waitFor();
   });
-  await check('聊天从好友主页打开，返回仍在好友主页', async () => {
-    await home('friends'); await page.locator(`[data-social-action="profile"][data-id="${peer.user.id}"]`).click(); await page.locator('.profile-hub').waitFor(); await social('chat').click(); await page.locator('#draft-input').waitFor(); await chatNavigate(page, 'back-home'); await page.locator('.profile-hub').waitFor(); assert.match(await page.locator('.profile-account-id').innerText(), /mobile_peer/);
+  await check('从联系人打开好友聊天，返回仍在联系人页', async () => {
+    await home('friends');
+    await page.locator(`[data-action="chat-friend"][data-id="${peer.user.id}"]`).click();
+    await page.locator('#draft-input').waitFor();
+    await chatNavigate(page, 'back-home');
+    await page.locator('#contact-search').waitFor();
+    assert.equal(await page.locator('[data-tab="friends"]').getAttribute('aria-current'), 'page');
   });
   await check('编辑、预览和字段返回互不串页，资料保存后立即显示', async () => {
     await profile(); await social('edit-profile').click(); await page.getByRole('button',{name:'编辑名字与签名',exact:true}).click(); await page.locator('[name="bio"]').fill('现在只专注聊天'); await page.locator('.profile-field-save').click(); await page.locator('#profile-overview-form').waitFor();

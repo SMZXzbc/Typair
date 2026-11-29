@@ -1,15 +1,13 @@
 # chat-ing 本地协议（v1）
 
-0.2 社交升级继续兼容下述实时聊天接口。新增资料、媒体、动态、八类互动、引用、通知和未读协议见 [SOCIAL-PROTOCOL.md](SOCIAL-PROTOCOL.md)；新旧客户端共享同一数据库与身份体系。
-
-0.2.17 起，双人房间协议以 [PRIVATE-ROOMS.md](PRIVATE-ROOMS.md) 为准；房间与好友共用消息接口，但房间全部内容存放在独立内存数据库，结束后不可访问。
+双人房间与好友会话共用消息接口。房间内容存放在独立内存数据库，结束后不可访问。详见 [双人房间](PRIVATE-ROOMS.md)。
 
 API 前缀 `/api`，JSON 请求。成功响应 `{ "data": ... }`；失败响应 `{ "error": { "code": "...", "message": "中文说明" } }`。除注册/登录/健康检查外使用 `Authorization: Bearer <token>`。ID 均为字符串，时间均为 ISO 8601。
 
 ## 数据
 
 - User: `{ id, username, nickname, avatar, animations }`。avatar 是头像文字/emoji，animations 是布尔值。
-- Message: `{ id, conversationId, senderId, clientMessageId, text, createdAt, sequence }`。`sequence:number` 是既有 SQLite `messages.seq` 的持久递增序号，用于可靠排序；并非会话内连续编号，不能用它替代字符串消息 ID。HTTP、搜索、会话最后消息和 `message.created` 中的 Message 均包含此字段。旧客户端可忽略新增字段；引用扩展见社交协议。
+- Message: `{ id, conversationId, senderId, clientMessageId, text, createdAt, sequence }`。`sequence:number` 是 SQLite `messages.seq` 的持久递增序号，用于可靠排序。HTTP、搜索、会话最后消息和 `message.created` 均包含此字段。消息仍以字符串 `id` 标识。
 - Conversation: `{ id, type: "friend"|"room", title, status: "active"|"ended", peer: User|null, inviteCode: string|null, lastMessage: Message|null, createdAt }`。
 - FriendRequest: `{ id, from: User, to: User, status, createdAt }`。
 
