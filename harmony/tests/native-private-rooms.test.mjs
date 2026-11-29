@@ -4,12 +4,14 @@ import { createApp } from '../../server/app.mjs';
 import { nativeClient } from './native-runtime.mjs';
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function until(check,reason){for(let i=0;i<200;i++){if(check())return;await delay(20);}throw Error(reason);}
-async function fixture(t,options={}){
+async function fixture(t,options={},beforeApproval=()=>{}){
   const app=await createApp({dbPath:':memory:',...options}),{port}=await app.listen(0,'127.0.0.1'),first=nativeClient(),second=nativeClient(),a=first.chat,b=second.chat;
   t.after(async()=>{first.faults.release?.();second.faults.release?.();a.dispose();b.dispose();await delay(30);await app.close();});
   for(const[c,name]of[[a,'native_private_a'],[b,'native_private_b']]){await c.initialize();await c.saveServer(`http://127.0.0.1:${port}`);await c.authenticate(name,'password123',name,true);}
   await until(()=>a.connected&&b.connected,'SSE missing');await a.createRoom('青禾');const room=a.current;await b.joinRoom(room.inviteCode,'小雨');
-  assert.equal(b.current.admission,'pending');assert.equal(b.bothPresent,false);await until(()=>a.current.requests.length===1,'request missing');await a.answerRoomRequest(a.current.requests[0].id,true);await until(()=>a.bothPresent&&b.bothPresent,'admission missing');
+  assert.equal(b.current.admission,'pending');assert.equal(b.bothPresent,false);await until(()=>a.current.requests.length===1,'request missing');
+  beforeApproval(second,room);
+  await a.answerRoomRequest(a.current.requests[0].id,true);await until(()=>a.bothPresent&&b.bothPresent,'admission missing');
   return{app,first,second,a,b,room};
 }
 test('native private room confirms exits, shields background, clears both clients and fences delayed detail',{timeout:15000},async t=>{
@@ -30,4 +32,40 @@ test('native cancelled creation discards a room whose response arrives after nav
   const{a,b,first}=await fixture(t);await a.endRoom();await until(()=>b.current===null,'old room remains');
   first.faults.holdPath='/api/rooms';first.faults.holdMethod='POST';const creation=a.createRoom();await until(()=>first.faults.held,'create response not held');a.cancelNavigation();first.faults.release();await creation;await until(()=>a.conversations.length===0,'cancelled room remains in list');assert.equal(a.current,null);
   const snapshot=await a.socialRequest('/bootstrap');assert.equal(snapshot.conversations.length,0);
+});
+
+test('native room approval loads the challenge while the guest detail response is delayed', {timeout:15000}, async t => {
+  const { a, b, second } = await fixture(t, {}, (guest, room) => {
+    guest.faults.holdPath = `/api/conversations/${room.id}`;
+    guest.faults.holdMethod = 'GET';
+  });
+  await until(() => second.faults.held && a.challengeReady && b.challengeReady, 'approval did not unlock the challenge while room detail was loading');
+  second.faults.release();
+});
+
+test('native private-room challenge retries a failed initial load and plays on both clients', {timeout:15000}, async t => {
+  const { app, a, b, first, room } = await fixture(t);
+  await until(() => a.challengeReady && b.challengeReady, 'challenge did not load after admission');
+
+  // Simulate losing the first challenge response when reopening the live view.
+  a.resetChallenge();
+  first.faults.dropPath = `/api/conversations/${room.id}/sentence-challenge`;
+  await a.refreshChallenge();
+  assert.equal(first.faults.dropPath, '');
+  assert.equal(a.challengeReady, false);
+  await a.reportPresence();
+  await until(() => a.challengeReady, 'presence did not retry the initial challenge load');
+
+  assert.equal(await a.playChallenge('start', 0, '', true), true);
+  await until(() => b.challengeGame?.invited, 'room challenge invitation did not reach the other client');
+  assert.equal(await b.playChallenge('accept'), true);
+  await until(() => a.challengeGame?.status === 'playing' && a.challengeGame.myTurn && b.challengeGame?.status === 'playing', 'accepted room challenge did not sync');
+  assert.equal(await a.playChallenge('turn', 0, '星'), true);
+  await until(() => b.challengeGame?.myTurn, 'room challenge did not pass the turn');
+  assert.equal(await b.playChallenge('turn', 1, '光'), true);
+  await until(() => a.challengeGame?.myTurn && a.challengeGame.text === '星光我看月亮', 'room challenge text did not sync');
+
+  await a.endRoom();
+  await until(() => b.current === null && b.challengeGame === null, 'room challenge did not clear when the room ended');
+  assert.equal(app.db.prepare('SELECT COUNT(*) n FROM sentence_courses').get().n, 0);
 });

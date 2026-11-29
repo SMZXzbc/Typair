@@ -23,6 +23,7 @@ export struct SecureImage {
   @Prop heightValue: number = 48;
   @Prop radius: number = 16;
   @Prop fallback: string = '◌';
+  @Prop placeholderColor: ResourceColor = Paper.tint;
   @State bitmap: image.PixelMap | null = null;
   private sequence: number = 0;
   private lease: ImageLease | null = null;
@@ -38,7 +39,7 @@ export struct SecureImage {
       if (this.bitmap) { Image(this.bitmap).width('100%').height('100%').objectFit(ImageFit.Cover).borderRadius(this.radius)
         .transition(TransitionEffect.OPACITY.animation({ duration: chat.motionAllowed() ? 120 : 0 })) }
       else { Text(this.fallback || '◌').fontSize(Math.min(38, this.widthValue * 0.42)).fontColor(PURPLE).width('100%').height('100%').textAlign(TextAlign.Center) }
-    }.width(this.widthValue).height(this.heightValue).backgroundColor(Paper.tint).borderRadius(this.radius).clip(true)
+    }.width(this.widthValue).height(this.heightValue).backgroundColor(this.placeholderColor).borderRadius(this.radius).clip(true)
   }
 }
 @Component
@@ -58,6 +59,7 @@ export struct ProfilePanel {
   @State coverColor: string = '';
   private coverSequence: number = 0;
   @State profileHeroHeight: number = 400;
+  @State previewHeroHeight: number = 400;
   @State profileWidth: number = 360;
   @State profileField: string = '';
   @State editorFields: ProfileEditorFields = new ProfileEditorFields(new ProfileMutation());
@@ -335,14 +337,14 @@ export struct ProfilePanel {
     }.width('100%').padding({left:22,right:22,top:22,bottom:28}).backgroundColor(Paper.canvas).borderRadius({topLeft:24,topRight:24}).margin({top:-22})
   }
   @Builder
-  profileCoverBackground(mediaId: string) {
-    if (mediaId) {
-      SecureImage({mediaId,epoch:this.hub.mediaEpoch,widthValue:this.profileWidth,heightValue:this.profileHeroHeight,radius:0,fallback:' '})
-    }
-  }
-  @Builder
   profileHero(profile: SocialProfile, previewing: boolean = false) {
-    Column() {
+    Stack({ alignContent: Alignment.TopStart }) {
+      if (profile.coverMediaId) {
+        SecureImage({ mediaId: profile.coverMediaId, epoch: this.hub.mediaEpoch, widthValue: this.profileWidth,
+          heightValue: previewing ? this.previewHeroHeight : this.profileHeroHeight, radius: 0, fallback: ' ', placeholderColor: Color.Transparent })
+          .position({x:0,y:0}).hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
+      }
+      Column() {
         Row({ space: 9 }) {
           if (!previewing) {
             Button({ type: ButtonType.Circle }) { Image($r('app.media.auth_back')).width(21).height(21).fillColor(Color.White) }
@@ -389,10 +391,16 @@ export struct ProfilePanel {
             .width('100%').wordBreak(WordBreak.BREAK_ALL).margin({top:10})
         }
         }.width('100%').padding({left:22,right:22,bottom:48}).alignItems(HorizontalAlign.Start)
-    }.id('profile-cover').width('100%').constraintSize({minHeight:coverHeroMinHeight(this.profileWidth)})
-      .backgroundColor('#40374C').background(this.profileCoverBackground(profile.coverMediaId), {align: Alignment.TopStart})
+      }.width('100%').constraintSize({minHeight:coverHeroMinHeight(this.profileWidth)})
+        .onAreaChange((_old: Area, area: Area) => {
+          const height = Number(area.height);
+          if (height <= 0) { return; }
+          if (previewing) {
+            if (height !== this.previewHeroHeight) { this.previewHeroHeight = height; }
+          } else if (height !== this.profileHeroHeight) { this.profileHeroHeight = height; }
+        })
+    }.id('profile-cover').width('100%').backgroundColor('#40374C')
       .clip(true).accessibilityText('查看背景图').onClick(()=>{this.openProfilePhoto(profile,'cover',previewing);})
-      .onAreaChange((_old: Area,area: Area)=>{const height=Number(area.height);if(height!==this.profileHeroHeight){this.profileHeroHeight=height;}})
   }
   @Builder
   profilePage(profile: SocialProfile) {

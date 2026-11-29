@@ -603,7 +603,16 @@ export class ChatStore {
     if (this.current) {
       const currentId = this.current.id;
       const latest = this.conversations.find((item: Conversation) => item.id === currentId);
-      if (latest) { const admitted=this.current.admission==='pending'&&latest.admission==='member';this.current = latest;if(admitted){this.loadDetail(latest.id,this.viewEpoch).then(()=>this.reportPresence()).catch(()=>{});} }
+      if (latest) {
+        const admitted = this.current.admission === 'pending' && latest.admission === 'member';
+        const peerJoined = !this.current.peer && !!latest.peer;
+        this.current = latest;
+        if (admitted) {
+          this.reportPresence();
+          this.loadDetail(latest.id, this.viewEpoch).catch(() => {});
+        }
+        if ((admitted || peerJoined) && latest.id !== this.challengeId) { this.refreshChallenge(); }
+      }
       else if(this.current.type==='room'){this.purgeRoom(currentId,'本次房间已结束，本机内容已清除');}
 
     }
@@ -748,6 +757,8 @@ export class ChatStore {
     if (this.current.status === 'ended') {
       this.navigate('history'); this.bothPresent = false; this.reportPresence();
       if (!this.messages.length) { await this.loadHistory(); }
+    } else if (id !== this.challengeId) {
+      this.refreshChallenge();
     }
   }
 
@@ -1296,7 +1307,10 @@ export class ChatStore {
       this.challengeReady = true;
       this.applyChallenge(result);
     } catch (error) {
-      if (serial === this.challengeSerial && this.validChallenge(id,token,epoch) && error instanceof ApiFailure && [401,403,404,410].includes(error.status)) {
+      if (serial !== this.challengeSerial || !this.validChallenge(id,token,epoch)) { return; }
+      // Let the next presence update retry a challenge response that did not arrive.
+      this.challengeId = '';
+      if (error instanceof ApiFailure && [401,403,404,410].includes(error.status)) {
         this.challengeReady = false;
         this.challengeWorks=[];
         this.applyChallenge({game:null});
