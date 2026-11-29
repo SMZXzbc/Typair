@@ -71,6 +71,8 @@ export struct SettingsPanel {
       this.vm.presenceMode() === 'online' ? '#467461' : Paper.muted)
     Divider().strokeWidth(0.5).color(Paper.line)
     this.link('账号与安全', () => { this.onNavigate('settings-security'); }, $r('app.media.settings_shield'))
+    Divider().strokeWidth(0.5).color(Paper.line)
+    this.link('互动设置', () => { this.vm.samePage.panel = true; this.vm.samePage.refresh(); }, $r('app.media.typair_ui_spark'))
   }
   @Builder
   security() {

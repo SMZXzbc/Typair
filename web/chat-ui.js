@@ -119,13 +119,13 @@ export class ChatUI {
   }
   headerHTML(history = false) {
     const c=this.state.active;
-    if(c.admission==='pending')return '<header class="topbar live-topbar chat-topbar chat-centered"><button class="icon-btn" data-action="confirm-end" aria-label="取消加入">'+this.icon('back')+'</button><div class="chat-identity"><h1>等待房主确认</h1></div><span class="chat-header-spacer"></span></header>';
+    const back = `<button type="button" class="icon-btn chat-back" data-action="${history ? 'back-live' : 'back-home'}" aria-label="返回上一级">${this.icon('back')}</button>`;
+    if(c.admission==='pending')return `<header class="topbar live-topbar chat-topbar chat-centered">${back}<div class="chat-identity"><h1>等待房主确认</h1></div></header>`;
     const room = c.type === 'room';
     const invite = !history && c.type === 'friend' && c.status === 'active';
     const avatar = this.avatar(c.peer);
     return `<header class="topbar live-topbar chat-topbar chat-centered${invite ? ' has-invite' : ''}">
-      ${room ? `<button type="button" class="icon-btn" data-action="confirm-end" aria-label="退出房间">${this.icon('logout')}</button>` : ''}
-      ${invite ? `<button type="button" class="icon-btn chat-interaction-settings" data-action="same-page-inbox" aria-label="互动设置" aria-haspopup="dialog" title="互动设置">${this.icon('sliders')}</button>` : ''}
+      ${back}
       <div class="chat-identity">${history ? avatar : `<span class="chat-presence-avatar" aria-hidden="true">${avatar}<span class="chat-arrival-ring"></span><span class="chat-presence-pair"></span></span>`}<div class="heading">
         <h1>${this.h(c.peer?.nickname || c.title || '双人房间')}</h1>
         ${history ? `<p class="chat-history-label">${room ? '本次内容 · 退出后清除' : '聊天记录'}</p>` : '<div id="presence" class="chat-presence"><i class="presence-light"></i><span id="presence-label"></span></div>'}

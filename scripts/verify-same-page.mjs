@@ -12,6 +12,7 @@ async function client(account){const context=await browser.newContext({viewport:
   await seedChatSession(page,account.token);
   await page.goto(origin);await page.locator('#brand-splash').waitFor({state:'detached'});await page.locator('#chat-search').waitFor();await page.locator('[data-connection-label][data-connected="true"]').waitFor();return page;}
 async function open(page,id){await page.locator(`[data-action="open-conversation"][data-id="${id}"]`).click();await page.locator('#draft-input').waitFor();}
+const back = page => page.getByRole('button',{name:'返回上一级',exact:true});
 async function openInbox(page){
   await page.getByRole('button',{name:'互动设置',exact:true}).click();
   const settings=page.locator('.same-page-sheet .same-page-settings');
@@ -29,6 +30,23 @@ try{
   for(const account of [owner,third]){const request=await api('/friends/requests',account,{userId:guest.user.id});await api(`/friends/requests/${request.id}/accept`,guest,{});}
   const conversation=await api('/conversations/friend',owner,{userId:guest.user.id}),other=await api('/conversations/friend',third,{userId:guest.user.id});
   const a=await client(owner),b=await client(guest);await open(a,conversation.id);
+  await check('聊天和聊天记录左上角逐级返回，保留草稿并回到实际来源',async()=>{
+    assert.equal(await a.getByRole('button',{name:'互动设置',exact:true}).count(),0);
+    await a.locator('#draft-input').fill('未发送的草稿');
+    await a.getByRole('button',{name:'聊天记录',exact:true}).click();
+    await a.locator('#history-surface').waitFor();
+    await back(a).click();
+    assert.equal(await a.locator('#draft-input').inputValue(),'未发送的草稿');
+    await back(a).click();
+    await a.locator('#chat-search').waitFor();
+    await a.locator('[data-tab="friends"]').click();
+    await a.locator(`[data-action="chat-friend"][data-id="${guest.user.id}"]`).click();
+    await a.locator('#draft-input').waitFor();
+    await back(a).click();
+    await a.locator('#contact-search').waitFor();
+    await a.locator('[data-tab="chats"]').click();
+    await open(a,conversation.id);
+  });
   await check('好友聊天可发送同页邀请，对方收到提示但不会自动跳页',async()=>{
     await a.locator('#draft-input').fill('这一句还没有说完');await a.evaluate(()=>{window.originalDraft=document.querySelector('#draft-input');});
     await a.locator('.chat-header-actions [data-same-page="invite"]').click();
@@ -59,6 +77,9 @@ try{
     assert.equal((await api('/same-page',third)).outgoing.find(item=>item.id===invite.id).status,'pending');
   });
   await check('关闭邀请提醒后不弹出，仍可从邀请列表查看，轻敲开关跨端生效',async()=>{
+    await back(b).click();
+    await b.locator('.my-identity').click();
+    await b.getByRole('button',{name:'设置',exact:true}).click();
     await openInbox(b);
     await b.locator('.same-page-sheet [data-key="inviteAlerts"]').click();await b.locator('.same-page-sheet [data-key="inviteAlerts"][aria-checked="false"]').waitFor();
     await b.locator('.same-page-sheet [data-key="knocksEnabled"]').click();await b.locator('.same-page-sheet [data-key="knocksEnabled"][aria-checked="false"]').waitFor();
@@ -68,6 +89,9 @@ try{
     await b.waitForFunction(async()=>{const token=sessionStorage.getItem('chat-ing:single:token');const value=await fetch('/api/same-page',{headers:{Authorization:'Bearer '+token}}).then(r=>r.json());return value.data.incoming.length===1;});
     assert.equal(await b.locator('.same-page-banner').count(),0);
     await openInbox(b);await b.locator('.same-page-sheet .same-page-card').waitFor();await b.locator('.same-page-sheet [data-same-page="close"]').click();
+    await b.getByRole('button',{name:'返回我的主页'}).click();
+    await b.getByRole('button',{name:'关闭个人主页'}).click();
+    await open(b,conversation.id);
     await ready(b);
     assert.equal(await b.locator('#draft-input').inputValue(),'我在听，你慢慢说');
     await b.evaluate(()=>{window.guestDraft=document.querySelector('#draft-input');});

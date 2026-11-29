@@ -43,7 +43,7 @@ try{
     await a.locator('[data-action="show-history"]').click();await a.locator('#history-surface').waitFor();assert.ok((await a.locator('#history-surface').innerText()).includes(secret));
     const message=await a.locator('.message').first();await message.dispatchEvent('contextmenu');assert.equal(await a.locator('[data-chat="copy-history-text"]').count(),0);await a.keyboard.press('Escape');
     await a.locator('[data-chat="search"]').click();await a.keyboard.press('Escape');
-    await a.evaluate(()=>history.back());await a.locator('#draft-input').waitFor();
+    await a.getByRole('button',{name:'返回上一级'}).click();await a.locator('#draft-input').waitFor();
   });
   await check('窄屏和键盘缩短视口：退出、输入和发送可操作，无横向溢出',async()=>{
     for(const[width,height]of[[320,568],[390,500],[390,400],[430,844]]){await a.setViewportSize({width,height});await a.locator('#draft-input').focus();const result=await a.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth+1,send:document.querySelector('#chat-next:not([hidden]),#send-button:not([hidden])').getBoundingClientRect().bottom,input:document.querySelector('#draft-input').getBoundingClientRect().height,viewport:innerHeight}));assert.equal(result.overflow,false);assert.ok(result.send<=result.viewport+1,JSON.stringify(result));assert.ok(result.input>=24);await a.screenshot({path:resolve(output,`02-layout-${width}-${height}.png`)});}await a.setViewportSize({width:390,height:844});await a.locator('#draft-input').blur();
@@ -54,17 +54,17 @@ try{
   });
   await check('浏览器返回先确认，取消后继续写；退出后双方列表、正文、搜索与足迹均无记录',async()=>{
     await a.evaluate(()=>history.back());await a.getByRole('heading',{name:'退出并结束本次房间？'}).waitFor();await a.locator('#modal-root [data-action="close-modal"]').last().click();await a.locator('#draft-input').waitFor();
-    await a.locator('[data-action="confirm-end"]').first().click();await a.locator('[data-action="end-room"]').click();await a.locator('#chat-search').waitFor();await b.locator('#chat-search').waitFor();
+    await a.getByRole('button',{name:'返回上一级'}).click();await a.locator('[data-action="end-room"]').click();await a.locator('#chat-search').waitFor();await b.locator('#chat-search').waitFor();
     for(const page of[a,b]){assert.equal((await page.locator('body').innerText()).includes(secret),false);assert.equal(await page.locator('.private-room-row').count(),0);await page.reload();await page.locator('#chat-search').waitFor();assert.equal(await page.locator('.private-room-row').count(),0);}
     assert.deepEqual((await api('/social/search?query='+encodeURIComponent(secret),owner)).messages,[]);assert.deepEqual((await api('/social/profiles/'+owner.user.id,owner)).chatCalendar.days,[]);assert.equal(app.db.prepare('SELECT COUNT(*) n FROM messages').get().n,0);await a.screenshot({path:resolve(output,'04-clean-home.png')});
   });
   await check('退出时迟到的历史响应无法复活内容，重新创建使用全新的房间',async()=>{
     room=await joinRoom(owner,guest);assert.equal(await a.locator('#draft-input').inputValue(),'');await a.locator('#draft-input').fill('迟到历史仍应消失');await a.locator('#send-button').click();
     const hold=await holdFirstResponse(a,`**/api/conversations/${room.id}/messages?limit=40*`);
-    try{await a.locator('[data-action="show-history"]').click();await hold.held();await b.locator('[data-action="confirm-end"]').first().click();await b.locator('[data-action="end-room"]').click();await a.locator('#chat-search').waitFor();await hold.release();await flushBrowserTasks(a);assert.equal(await a.locator('#history-surface').count(),0);assert.equal((await a.locator('body').innerText()).includes('迟到历史仍应消失'),false);}finally{await hold.dispose();}
+    try{await a.locator('[data-action="show-history"]').click();await hold.held();await b.getByRole('button',{name:'返回上一级'}).click();await b.locator('[data-action="end-room"]').click();await a.locator('#chat-search').waitFor();await hold.release();await flushBrowserTasks(a);assert.equal(await a.locator('#history-surface').count(),0);assert.equal((await a.locator('body').innerText()).includes('迟到历史仍应消失'),false);}finally{await hold.dispose();}
   });
   await check('离线退出立即清空本机，恢复网络后结束对方房间',async()=>{
-    room=await joinRoom(owner,guest);await a.locator('#draft-input').fill('离线退出的草稿');await a.context().setOffline(true);await a.locator('[data-action="confirm-end"]').first().click();await a.locator('[data-action="end-room"]').click();await a.locator('#chat-search').waitFor();assert.equal((await a.locator('body').innerText()).includes('离线退出的草稿'),false);await a.context().setOffline(false);await b.locator('#chat-search').waitFor();assert.deepEqual((await api('/bootstrap',owner)).conversations,[]);
+    room=await joinRoom(owner,guest);await a.locator('#draft-input').fill('离线退出的草稿');await a.context().setOffline(true);await a.getByRole('button',{name:'返回上一级'}).click();await a.locator('[data-action="end-room"]').click();await a.locator('#chat-search').waitFor();assert.equal((await a.locator('body').innerText()).includes('离线退出的草稿'),false);await a.context().setOffline(false);await b.locator('#chat-search').waitFor();assert.deepEqual((await api('/bootstrap',owner)).conversations,[]);
   });
   await check('关闭创建或加入弹层后，迟到回执不会重新打开房间或留下申请',async()=>{
     const createHold=await holdFirstResponse(a,'**/api/rooms');

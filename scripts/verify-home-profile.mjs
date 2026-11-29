@@ -173,7 +173,7 @@ try {
     await action(a, 'accept-room-request').click();
     await a.getByLabel('实时输入', { exact: true }).waitFor();
     await b.getByLabel('实时输入', { exact: true }).waitFor();
-    await action(a, 'confirm-end').first().click();
+    await a.getByRole('button',{name:'返回上一级'}).click();
     await action(a, 'end-room').click();
     await homeReady(a); await homeReady(b);
   });

@@ -41,7 +41,7 @@ export const MODULES = [
     feature('sticker-direct', '从预览直接送出贴纸', '在预览中直接送出一张独立贴纸，不连带提交正在写的文字。', '表情预览 → 直接送出', ['web/chat-ui.js', 'harmony/entry/src/main/ets/pages/ChatPanel.ets']),
     feature('paper-stars', '长按空白送出星光', '双方同页时，在对方纸页空白长按约 0.55 秒，淡紫与暖金星星在双方对应落点出现。', '实时聊天 → 长按对方纸页空白', ['web/paper-stars.js', 'server/same-page.mjs', 'harmony/entry/src/main/ets/pages/PaperStars.ets'], { note: '每人每会话间隔至少 4 秒；不生成消息、未读、足迹或离线补播。' }),
     feature('same-page-invite', '邀请来同页坐一会儿', '向好友发出两分钟有效的邀请；接收方主动选择去同页或私下忽略。', '聊天 ··· → 邀请来同页坐一会儿', ['web/same-page.js', 'server/same-page.mjs'], { note: '只支持好友；同一好友间隔至少 60 秒，10 分钟内最多发 5 次。' }),
-    feature('interaction-preferences', '邀请、星光与触感开关', '可关闭邀请自动提醒、收发星光、星光触感及表情触感，仍可主动查看邀请。', '好友聊天 → 互动设置 / 字迹与阅读', ['web/same-page.js', 'web/chat-ui.js', 'harmony/entry/src/main/ets/pages/SamePagePanel.ets']),
+    feature('interaction-preferences', '邀请、星光与触感开关', '可关闭邀请自动提醒、收发星光、星光触感及表情触感，仍可主动查看邀请。', '个人主页 → 设置 → 互动设置；好友聊天 → 字迹与阅读', ['web/same-page.js', 'web/chat-ui.js', 'harmony/entry/src/main/ets/pages/SamePagePanel.ets']),
     feature('sentence-challenge', '双人扩写 50 关', '双方轮流补 1～2 个汉字，达到 30 字即可通关。已通关的关卡可以邀请重玩，每次完成的作品都会保存。扩写页可以收发普通聊天消息。', '实时聊天 → 一起扩写 / 关卡 / 通关记录', ['web/sentence-challenge.js', 'server/sentence-challenge.mjs', 'harmony/entry/src/main/ets/pages/SentenceChallengePanel.ets'], {note:'好友会话保留共同进度和作品，临时房间结束后清理。'})
   ] },
   { id: 'media', number: '04', title: '图片、语音与位置', subtitle: '文字以外，也能分享', icon: 'image', color: 'green', demo: 'media', features: [

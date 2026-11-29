@@ -360,6 +360,7 @@ function renderSettings() {
     ${settingsCategories.map(([id, image, title]) => `<button type="button" id="settings-category-${id}" class="settings-row settings-category" data-action="settings-section" data-section="${id}">
       ${icon(image)}<span>${title}</span>${id === 'status' ? `<span class="settings-current-status" data-mode="${presenceMode(state.me)}">${presenceLabel(state.me)}</span>` : ''}${icon('chevron')}
     </button>`).join('')}
+    <button type="button" class="settings-row settings-category" data-action="same-page-inbox" aria-haspopup="dialog">${icon('sliders')}<span>互动设置</span>${icon('chevron')}</button>
     <button type="button" class="settings-about" data-action="about">关于 Typair</button>
   </section>`;
   return header + `<section class="page-content settings-page settings-detail" aria-label="${title}">${settingsDetail(id)}</section>`;
@@ -1297,7 +1298,7 @@ async function markReadFromBadge(id) {
 }
 
 async function handleAction(button) {
-  const action = button.dataset.action;
+  const action = button.dataset.action === 'back-live' && state.active?.status === 'ended' ? 'back-home' : button.dataset.action;
   if (action === 'same-page-inbox') { closeModal(); samePageUI.open(); return; }
   if (['back-home','back-live','show-history'].includes(action)) chat.closeModal(false);
   const epoch = authEpoch, navigation = navigationRevision;

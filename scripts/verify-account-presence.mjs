@@ -37,14 +37,14 @@ try{
  });
  const category=id=>page.locator(`[data-action="settings-section"][data-section="${id}"]`);
  const settingsBack=()=>page.getByRole('button',{name:'返回设置',exact:true}).click();
- await check('从个人主页打开双入口设置，状态与可见范围真实保存',async()=>{
+ await check('从个人主页打开设置，状态与可见范围真实保存',async()=>{
    const tabs=page.locator('.tabs');
    assert.deepEqual(await tabs.locator('button > span:last-of-type').allTextContents(),['消息','联系人']);
    await page.locator('.my-identity').click();
    await page.getByRole('button',{name:'设置',exact:true}).click();
    await page.getByRole('heading',{name:'设置',exact:true}).waitFor();
    assert.equal(await tabs.count(),0);
-   assert.deepEqual(await page.locator('.settings-categories .settings-category > span:first-of-type').allTextContents(),['我的状态','账号与安全']);
+   assert.deepEqual(await page.locator('.settings-categories .settings-category > span:first-of-type').allTextContents(),['我的状态','账号与安全','互动设置']);
    assert.equal(await page.locator('.settings-page [role="switch"], .settings-page [data-action="logout"]').count(),0);
    await category('status').click();
    await page.getByRole('heading',{name:'我的状态',exact:true}).waitFor();

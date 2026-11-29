@@ -6,10 +6,9 @@
 .chat-centered .heading h1{font-size:17px;font-weight:550;letter-spacing:.3px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;margin:0;line-height:1.5;text-align:left}
 .chat-centered .chat-presence,.chat-centered .chat-history-label{font-size:10px;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.5}
 .chat-centered .chat-header-actions{grid-column:3;grid-row:1;display:flex;justify-content:flex-end}
-.chat-centered .chat-header-actions .icon-btn{width:44px;height:44px;margin:0;background:transparent;color:#55536d}
-.chat-centered .chat-header-actions .icon-btn svg{width:23px;height:23px}
-.chat-centered .chat-interaction-settings{grid-column:1;grid-row:1;justify-self:start;width:44px;height:44px;margin:0}
-.chat-header-spacer{grid-column:1;grid-row:1;pointer-events:none}
+.chat-centered .chat-header-actions .icon-btn,.chat-centered .chat-back{width:44px;height:44px;margin:0;background:transparent;color:#55536d}
+.chat-centered .chat-header-actions .icon-btn svg,.chat-centered .chat-back svg{width:23px;height:23px}
+.chat-centered .chat-back{grid-column:1;grid-row:1;justify-self:start}
 .chat-live,.history-page{touch-action:pan-y}
 .chat-peer-scroll,.chat-live .live-text,.history-scroll,#history-surface{touch-action:pan-y}
 .chat-live.is-editing .peer-panel{flex:0 0 clamp(64px,24%,110px);min-height:64px}
@@ -20,4 +19,4 @@
 .chat-live.is-editing .chat-preview{max-height:54px}.chat-live.is-editing .chat-preview img{max-height:42px;width:42px}
 .chat-live.is-editing .chat-toolbar{flex-shrink:0;min-height:44px;margin-top:0;padding-top:0}
 @media(max-height:430px){.chat-live.is-editing .peer-panel{display:none}.chat-topbar.chat-centered{grid-template-rows:44px;min-height:50px;padding-top:2px;padding-bottom:2px}.chat-live.is-editing .self-panel{min-height:78px}.chat-live.is-editing .self-panel .draft-input{min-height:32px;font-size:17px}}
-@media(prefers-color-scheme:dark){.chat-topbar.chat-centered{background:#1e1a25;border-color:#393042}.chat-centered .chat-header-actions .icon-btn{color:#c0a8de}}
+@media(prefers-color-scheme:dark){.chat-topbar.chat-centered{background:#1e1a25;border-color:#393042}.chat-centered .chat-header-actions .icon-btn,.chat-centered .chat-back{color:#c0a8de}}

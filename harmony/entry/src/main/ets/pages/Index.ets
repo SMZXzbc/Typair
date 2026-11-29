@@ -415,12 +415,11 @@ struct Index {
         }.width('100%').padding({ left: !history && this.vm.current?.type === 'friend' ? 88 : 48,
           right: !history && this.vm.current?.type === 'friend' ? 88 : 48 }).justifyContent(FlexAlign.Center)
         Row() {
-          if(this.vm.current?.type==='room'){Button('退出').fontSize(13).width(48).height(44).backgroundColor(Color.Transparent).fontColor(PURPLE).onClick(()=>{this.modal='end';})}
-          if (!history && this.vm.current?.type === 'friend' && this.vm.current?.status === 'active') {
-            Button() { Image($r('app.media.typair_ui_settings')).width(21).height(21).fillColor(PURPLE).accessibilityLevel('no') }
-              .width(44).height(44).padding(0).backgroundColor(Color.Transparent).accessibilityText('互动设置')
-              .onClick(() => { this.vm.samePage.panel = true; this.vm.samePage.refresh(); })
+          Button() {
+            Image($r('app.media.typair_ui_chevron')).width(22).height(22).rotate({ angle: 180 }).accessibilityLevel('no')
           }
+            .id('chat-back').width(44).height(44).padding(0).backgroundColor(Color.Transparent)
+            .accessibilityText('返回上一级').onClick(() => { this.onBackPress(); })
           Blank()
           if(history) {
             Button() {Image($r('app.media.typair_ui_search')).width(22).height(22).fillColor(INK)}.width(44).height(44).backgroundColor(Color.Transparent).accessibilityText('搜索聊天记录').onClick(() => {this.historySearchOpen=!this.historySearchOpen;})
