@@ -2,6 +2,20 @@
 
 Typair 是一款双人实时聊天软件，提供 HarmonyOS 客户端和可自部署的 Web 与服务端。用 Typair ID 添加好友，或者通过邀请码开启临时双人房间。双方停留在同一聊天页时，可以看到彼此正在输入的文字。
 
+## 手机端功能预览
+
+<p align="center">
+  <a href="docs/images/typair/01-typair-same-page.png"><img src="docs/images/typair/01-typair-same-page.png" alt="实时共写：两个人，写在同一页" width="47%"></a>
+  &nbsp;
+  <a href="docs/images/typair/02-typair-stickers.png"><img src="docs/images/typair/02-typair-stickers.png" alt="贴纸互动：把贴纸飞到对面" width="47%"></a>
+</p>
+
+<p align="center">
+  <a href="docs/images/typair/03-typair-sentence-challenge.png"><img src="docs/images/typair/03-typair-sentence-challenge.png" alt="一起扩写：一句话，两个人接着写" width="47%"></a>
+  &nbsp;
+  <a href="docs/images/typair/04-typair-private-room.png"><img src="docs/images/typair/04-typair-private-room.png" alt="临时双人房：开一间房，只坐两个人" width="47%"></a>
+</p>
+
 ## HarmonyOS 安装
 
 下载并解压完整源码，在 Windows 上运行 `prepare-harmony.cmd`，再用 DevEco Studio 打开 `harmony/`。按说明配置调试签名，通过 USB 安装到手机。
