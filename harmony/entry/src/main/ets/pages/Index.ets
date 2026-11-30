@@ -329,7 +329,11 @@ struct Index {
     if (this.query.trim()) { this.smallButton('搜索全部正式内容', () => { this.hub.runSearch(this.query); }) }
     if (!this.vm.snapshotReady) { this.listRecovery() }
     else if (!this.vm.conversations.length && !this.query.trim()) { this.emptyListHint('点击右上角 ＋，开始聊天') }
-    else { ConversationRows({ vm: this.vm, hub: this.hub, items: this.vm.conversations, query: this.query, active: this.vm.page === 'home' && this.vm.tab === '消息', onRowTouch: (timestamp: number, open: boolean) => {this.homeRowTimestamp=timestamp;this.homeRowOpen=open;} }) }
+    else { ConversationRows({ vm: this.vm, hub: this.hub, items: this.vm.conversations, query: this.query,
+      active: this.vm.page === 'home' && this.vm.tab === '消息',
+      onRowTouch: (timestamp: number, open: boolean) => {this.homeRowTimestamp=timestamp;this.homeRowOpen=open;},
+      onBadgeTouch: (timestamp: number) => { this.homeInputTimestamp = timestamp; }
+    }) }
   }
 
   @Builder
@@ -456,7 +460,7 @@ struct Index {
         if(this.vm.current?.inviteCode) {Row(){Text(`邀请码 ${this.vm.current.inviteCode}`).fontSize(13).fontColor(PURPLE).layoutWeight(1);Text('等待来访者').fontSize(11).fontColor(MUTED)}.width('90%').padding(7)}
         ForEach(this.vm.current?.requests||[],(request:RoomRequest)=>{Row({space:6}){Text(`${request.nickname} 希望加入`).fontSize(12).fontColor(INK).layoutWeight(1);Button('拒绝').fontSize(12).height(34).backgroundColor(Color.Transparent).fontColor(MUTED).onClick(()=>{this.vm.action(async()=>{await this.vm.answerRoomRequest(request.id,false);});});Button('允许加入').fontSize(12).height(34).backgroundColor('#EEE6F1').fontColor(PURPLE).onClick(()=>{this.vm.action(async()=>{await this.vm.answerRoomRequest(request.id,true);});})}.width('92%').padding(5)},(request:RoomRequest)=>request.id)
       }
-      ChatPanel({ vm: this.vm, keyboardHeight:this.keyboard.height,sentRevision:this.vm.sentSerial,peerRevision: `${this.vm.latestPeer?.id || ''}:${this.vm.peerText}` })
+      ChatPanel({ vm: this.vm, keyboardHeight:this.keyboard.height,peerRevision: `${this.vm.latestPeer?.id || ''}:${this.vm.peerText}` })
     }
   }
 

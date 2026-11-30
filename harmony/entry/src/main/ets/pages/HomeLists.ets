@@ -30,12 +30,43 @@ export struct ConversationRows {
   @Prop @Watch('sync') query: string = '';
   @Prop @Watch('closeIfInactive') active: boolean = true;
   onRowTouch: (timestamp: number, open: boolean) => void = () => {};
+  onBadgeTouch: (timestamp: number) => void = () => {};
   private openedId: string = '';
   private source: ConversationData = new ConversationData();
   @State private visibleCount: number = 0;
+  @State private draggedId: string = '';
+  @State private draggedCount: number = 0;
+  @State private dragX: number = 0;
+  @State private dragY: number = 0;
+  private dragStartX: number = 0;
+  private dragStartY: number = 0;
+  private listX: number = 0;
+  private listY: number = 0;
   private scroller: ListScroller = new ListScroller();
   aboutToAppear(): void { this.sync(); }
-  private closeIfInactive(): void { if (!this.active) { this.scroller.closeAllSwipeActions(); this.openedId = ''; } }
+  private closeIfInactive(): void {
+    if (!this.active) { this.scroller.closeAllSwipeActions(); this.openedId = ''; this.draggedId = ''; }
+  }
+  private holdUnread(item: Conversation, event: GestureEvent): void {
+    const finger = event.fingerList.find((value: FingerInfo) => !!value);
+    if (!finger || !this.active) { return; }
+    this.draggedCount = item.unreadCount || 0;
+    this.dragStartX = finger.globalX; this.dragStartY = finger.globalY;
+    this.dragX = this.dragStartX; this.dragY = this.dragStartY;
+    this.draggedId = item.id;
+  }
+  private moveUnread(event: GestureEvent): void {
+    if (!this.draggedId) { return; }
+    const finger = event.fingerList.find((value: FingerInfo) => !!value);
+    if (finger) { this.dragX = finger.globalX; this.dragY = finger.globalY; }
+  }
+  private releaseUnread(item: Conversation, event: GestureEvent): void {
+    if (this.draggedId !== item.id) { return; }
+    this.moveUnread(event);
+    const moved = Math.hypot(this.dragX - this.dragStartX, this.dragY - this.dragStartY) >= 18;
+    this.draggedId = '';
+    if (moved && this.active) { this.act(item, 'read'); }
+  }
   private title(item: Conversation): string { return item.type==='room'?'本次双人房间':item.peer?.nickname || item.title; }
   private preview(item: Conversation): string { if(item.type==='room')return item.admission==='pending'?'等待房主确认':'进行中 · 退出后清除';const m = item.lastMessage; return m ? m.text || (m.kind === 'sticker' ? '[贴纸]' : m.kind === 'image' ? '[图片]' : m.kind === 'voice' ? '[语音]' : m.kind === 'location' ? '[位置]' : '') : item.type === 'room' ? item.status === 'ended' ? '房间已结束，聊天记录仍在' : '邀请码 ' + item.inviteCode : '说点什么，开始这次交流'; }
   private time(value: string): string { const date = new Date(value); return date.toDateString() === new Date().toDateString() ? date.getHours().toString().padStart(2, '0') + ':' + date.getMinutes().toString().padStart(2, '0') : (date.getMonth() + 1) + '/' + date.getDate(); }
@@ -64,7 +95,28 @@ export struct ConversationRows {
       }
     }.height(82)
   }
+  @Builder
+  unreadNumber(count: number) {
+    Text(count > 99 ? '99+' : count.toString()).fontSize(10).fontColor(Color.White).height(20)
+      .constraintSize({ minWidth: 20 }).padding({ left: 4, right: 4 }).textAlign(TextAlign.Center)
+      .backgroundColor(PURPLE).borderRadius(10)
+  }
+  @Builder
+  unreadBadge(item: Conversation) {
+    Stack() {
+      this.unreadNumber(item.unreadCount || 0)
+    }.constraintSize({ minWidth: 30, minHeight: 32 }).opacity(this.draggedId === item.id ? 0 : 1)
+      .accessibilityText(`${item.unreadCount} 条未读消息，长按拖动可标为已读`)
+      .onTouch((event: TouchEvent) => { if (event.type === TouchType.Down) { this.onBadgeTouch(event.timestamp); } })
+      .priorityGesture(GestureGroup(GestureMode.Sequence,
+        LongPressGesture({ fingers: 1, duration: 350 }).onAction((event: GestureEvent) => { this.holdUnread(item, event); }),
+        PanGesture({ fingers: 1, direction: PanDirection.All, distance: 4 })
+          .onActionUpdate((event: GestureEvent) => { this.moveUnread(event); })
+          .onActionEnd((event: GestureEvent) => { this.releaseUnread(item, event); })
+      ).onCancel(() => { this.draggedId = ''; }))
+  }
   build() {
+    Stack({ alignContent: Alignment.TopStart }) {
     List({ scroller: this.scroller }) {
       if (this.query.trim() && !this.visibleCount) { ListItem() { Text('没有匹配的会话').fontSize(13).fontColor(MUTED).padding(20) } }
       LazyForEach(this.source, (item: Conversation) => {
@@ -73,14 +125,22 @@ export struct ConversationRows {
             FriendAvatar({user:item.peer,epoch:this.hub.mediaEpoch,sizeValue:46,room:item.type==='room'})
             Column({ space: 5 }) {
               Row() { Text(this.title(item)).fontSize(15).fontWeight(FontWeight.Medium).fontColor(Paper.ink).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1); if (item.lastMessage && item.type!=='room') { Text(this.time(item.lastMessage.createdAt)).fontSize(11).fontColor(MUTED) } }.width('100%')
-              Row({ space: 8 }) { Text(this.preview(item)).fontSize(13).fontColor(MUTED).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1); if (item.unreadCount) { Text(item.unreadCount > 99 ? '99+' : item.unreadCount.toString()).fontSize(10).fontColor(Color.White).backgroundColor(PURPLE).borderRadius(10).padding(4) } }.width('100%')
+              Row({ space: 8 }) { Text(this.preview(item)).fontSize(13).fontColor(MUTED).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1); if (item.unreadCount) { this.unreadBadge(item) } }.width('100%')
             }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           }.width('100%').constraintSize({minHeight:82}).padding({ top: 16, bottom: 16 }).backgroundColor(Paper.canvas)
             .onClick(() => { this.vm.action(async () => { await this.vm.openConversation(item); }); })
         }.swipeAction({ end: { builder: () => { this.rowActions(item); }, onStateChange: (state: SwipeActionState) => { if(state === SwipeActionState.EXPANDED) {this.openedId=item.id;} else if(state === SwipeActionState.COLLAPSED && this.openedId === item.id) {this.openedId='';} } }, edgeEffect: SwipeEdgeEffect.None })
           .onTouch((event: TouchEvent) => { if(event.type === TouchType.Down) {this.onRowTouch(event.timestamp, !!this.openedId);} })
-      }, (item: Conversation) => item.id + ':' + (item.peer?.presence || ''))
-    }.width('100%').layoutWeight(1).divider({strokeWidth:0.5,color:Paper.line}).cachedCount(3).maintainVisibleContentPosition(true).scrollBar(BarState.Off)
+      }, (item: Conversation) => item.id + ':' + (item.peer?.presence || '') + ':' + (item.unreadCount || 0))
+    }.width('100%').height('100%').divider({strokeWidth:0.5,color:Paper.line}).cachedCount(3).maintainVisibleContentPosition(true).scrollBar(BarState.Off)
+    if (this.draggedId) {
+      Stack() { this.unreadNumber(this.draggedCount) }
+        .width(32).height(32).position({ x: this.dragX - this.listX - 16, y: this.dragY - this.listY - 16 })
+        .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
+    }
+    }.width('100%').layoutWeight(1).onAreaChange((_old: Area, area: Area) => {
+      this.listX = Number(area.globalPosition.x); this.listY = Number(area.globalPosition.y);
+    })
   }
 }
 @Component

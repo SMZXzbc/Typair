@@ -73,6 +73,10 @@ test('native conversation list actions preserve hidden history and permanently c
   chat.changeText('手机侧记录'); await chat.send(); chat.leaveConversation();
   await chat.conversationAction(room.id, 'unread');
   assert.equal(chat.conversations.find(c => c.id === room.id).unreadCount, 1);
+  await chat.conversationAction(room.id, 'read');
+  assert.equal(chat.conversations.find(c => c.id === room.id).unreadCount, 0);
+  await chat.refresh();
+  assert.equal(chat.conversations.find(c => c.id === room.id).unreadCount, 0);
   await chat.conversationAction(room.id, 'hide'); assert.equal(chat.conversations.some(c => c.id === room.id), false);
   await chat.openConversation(room); assert.equal(chat.latestOwn?.text, '手机侧记录'); chat.leaveConversation();
   await chat.conversationAction(room.id, 'delete'); assert.equal(chat.conversations.some(c => c.id === room.id), false);

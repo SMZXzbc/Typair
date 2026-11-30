@@ -275,7 +275,7 @@ export struct SentenceChallengePanel {
         }.width('100%').onAreaChange(() => { this.chatScroll.scrollEdge(Edge.Bottom); })
       }.width('100%').layoutWeight(1).align(Alignment.TopStart)
         .onAreaChange(() => { this.chatScroll.scrollEdge(Edge.Bottom); })
-      if (this.vm.outgoingPreview) { SentencePreview({vm:this.vm,compact:true}) }
+      if (this.vm.sentenceNeedsAttention) { SentencePreview({vm:this.vm,compact:true}) }
       if (this.vm.stickerDraft || this.vm.attachmentDrafts.length) {
         Text((this.vm.stickerDraft ? '待发送贴纸' : '') +
           (this.vm.attachmentDrafts.length ? (this.vm.stickerDraft ? ' · ' : '') + this.vm.attachmentDrafts.length + ' 个待发送附件' : ''))

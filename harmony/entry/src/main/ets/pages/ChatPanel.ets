@@ -98,7 +98,7 @@ export struct ChatPresenceAvatar {
           Circle({width:4,height:4}).fill(Paper.canvas)
           Circle({width:4,height:4}).fill(Paper.canvas)
         }.padding({left:4,right:4,top:3,bottom:3}).border({width:1.5,color:Paper.canvas})
-          .backgroundColor(SAME_PAGE_INK).borderRadius(8).align(Alignment.BottomEnd).translate({x:4,y:3})
+          .backgroundColor(SAME_PAGE_INK).borderRadius(8).position({x:32,y:33}).zIndex(1)
       }
     }.width(42).height(42).hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
   }
@@ -186,9 +186,6 @@ export struct ChatPanel {
   @ObjectLink vm: ChatStore;
   @Prop @Watch('peerChanged') peerRevision: string = '';
   @Prop @Watch('keyboardChanged') keyboardHeight: number = 0;
-  @Prop @Watch('sentenceSettled') sentRevision: number = 0;
-  @State ownAlpha: number = 1;
-  private settleTimer: number = -1;
   private pendingPanel: string = '';
   private externalPicker: boolean = false;
   @State locationPoint: ChatLocation | null = null;
@@ -214,7 +211,6 @@ export struct ChatPanel {
     finally {this.locationSending=false;}
   }
   private keyboardChanged(): void {if(this.keyboardHeight===0 && this.pendingPanel) {const panel=this.pendingPanel;setTimeout(() => {if(this.keyboardHeight===0 && this.pendingPanel===panel && this.vm.page==='live') {this.vm.chatPanel=panel;this.pendingPanel='';}},16);}}
-  private sentenceSettled(): void {if(!this.sentRevision || !this.vm.motionAllowed()) {return;}clearTimeout(this.settleTimer);this.ownAlpha=0.7;this.settleTimer=setTimeout(() => {this.getUIContext().animateTo({duration:170,curve:Curve.EaseOut},() => {this.ownAlpha=1;});},16);}
   private writer(own: boolean): WritingStyle {return own ? writingStyle({font:this.vm.chatPreferences.writerFont || 'hand',ink:this.vm.chatPreferences.writerInk || 'purple'}) : writingStyle(this.vm.peerLiveStyle || this.vm.latestPeer?.writingStyle || this.vm.current?.peer?.writingStyle || null);}
   private bodyFont(own: boolean): string {return this.vm.chatPreferences.readerFont && this.vm.chatPreferences.readerFont!=='original' ? this.vm.chatPreferences.readerFont : this.writer(own).font;}
   private bodyInk(own: boolean): string {return writingInk(this.writer(own).ink);}
@@ -295,7 +291,7 @@ export struct ChatPanel {
   aboutToAppear(): void { this.vm.onChatBack = this.backHandler; this.vm.onChatSuspend = this.suspendHandler; this.vm.onChatSwipeAllowed = this.swipeHandler; this.stickerCategory = this.vm.chatPreferences.stickerPack || 'jelly'; this.refreshStickers(); }
   aboutToDisappear(): void {
     this.cancelStarHold();
-    clearTimeout(this.settleTimer);clearTimeout(this.peerFollowTimer);++this.locationSequence;this.pendingPanel='';this.cancelDrag(false); this.cancelPreview(); chatMedia.clear();
+    clearTimeout(this.peerFollowTimer);++this.locationSequence;this.pendingPanel='';this.cancelDrag(false); this.cancelPreview(); chatMedia.clear();
     if (this.vm.onChatBack === this.backHandler) { this.vm.onChatBack = () => false; }
     if (this.vm.onChatSuspend === this.suspendHandler) { this.vm.onChatSuspend = () => {}; }
     if (this.vm.onChatSwipeAllowed === this.swipeHandler) { this.vm.onChatSwipeAllowed = () => true; }
@@ -545,7 +541,7 @@ export struct ChatPanel {
         Text(this.vm.sending ? '发送中' : this.vm.ownStatus.startsWith('发送失败') ? '发送失败' : '仅自己可见')
           .fontSize(11).fontColor(MUTED).width('100%')
       }
-      if (this.vm.outgoingPreview) {
+      if (this.vm.sentenceNeedsAttention) {
         SentencePreview({vm:this.vm,compact:this.compact()})
       }
       if (this.vm.referenceLabel) { Text(`引用 · ${this.vm.referenceLabel}`).fontSize(12).fontColor(PURPLE).maxLines(2).width('100%') }
@@ -572,7 +568,7 @@ export struct ChatPanel {
       Text(this.vm.ownText,{controller:this.ownMirrorController}).fontFamily(writingFamily(this.bodyFont(true))).fontSize(this.compact()?19:23).lineHeight(this.compact()?34:41).width('100%').wordBreak(WordBreak.NORMAL).opacity(0).hitTestBehavior(HitTestMode.None).accessibilityLevel('no').onAreaChange(()=>{++this.ownScrollEpoch;})
       TextArea({ text: this.vm.ownText, placeholder: this.vm.stickerDraft || this.vm.attachmentDrafts.length ? '添加一句说明（可选）' : '写点什么…', controller: this.controller })
         .id('chat-draft-input').fontFamily(writingFamily(this.bodyFont(true))).fontSize(this.compact()?19:23).lineHeight(this.compact()?34:41)
-        .fontColor(this.bodyInk(true)).placeholderColor('#A69BBE').backgroundColor(Color.Transparent).maxLength(4000).opacity(this.ownAlpha)
+        .fontColor(this.bodyInk(true)).placeholderColor('#A69BBE').backgroundColor(Color.Transparent).maxLength(4000)
         .height('100%').constraintSize({minHeight:0}).padding(0).enabled(!this.drag.active)
         .onAreaChange((_old:Area,area:Area)=>{this.inputRect={x:Number(area.globalPosition.x),y:Number(area.globalPosition.y),width:Number(area.width),height:Number(area.height)};})
         .onWillInsert((_value: InsertValue): boolean => {return !this.drag.active;})
@@ -606,13 +602,13 @@ export struct ChatPanel {
         }
           .id('chat-challenge').width(44).height(44).padding(0).backgroundColor(Color.Transparent)
           .accessibilityText(this.vm.peerChallengeUnread ? '对方在扩写，去扩写' : this.vm.challengeGame?.invited ? '扩写邀请' : this.vm.challengeGame ? '回到扩写' : '一起扩写')
-          .enabled(!this.vm.challengeBusy && (!!this.vm.peerChallengeVisit || (this.vm.challengeReady && (this.vm.bothPresent || !!this.vm.challengeGame))))
+          .enabled(this.vm.challengeEntryEnabled)
           .onClick(() => { this.openChallenge(); })
         Button() { Image($rawfile('chat-icons/plus.svg')).width(24).height(24).objectFit(ImageFit.Contain).accessibilityLevel('no') }
           .id('chat-more').width(44).height(44).padding(0).backgroundColor(this.vm.chatPanel === 'more' ? '#E4DCF8' : Color.Transparent).borderRadius(13)
           .accessibilityText(this.vm.chatPanel === 'more' ? '收起更多聊天功能' : '更多聊天功能').onClick(() => { this.toggle('more'); })
         Blank()
-        Button('发送 ↗').id('chat-send').height(44).fontSize(14).fontColor(Color.White).backgroundColor(PURPLE).borderRadius(13).focusOnTouch(false)
+        Button('发送 ↗').id('chat-send').height(44).fontSize(14).fontColor(Color.White).backgroundColor(PURPLE).borderRadius(13).focusOnTouch(false).stateEffect(false)
           .enabled(this.sendable() && !this.vm.composing).onClick(() => {this.run(async () => {const pending=this.vm.send();this.selectionStart=this.vm.ownText.length;this.selectionEnd=this.selectionStart;this.controller.caretPosition(this.selectionEnd);await pending;});})
       }.width('100%').height(44).padding({left:9,right:9})
   }
@@ -757,6 +753,10 @@ export struct ChatPanel {
         reduced: !this.vm.motionAllowed()
       })
       this.composer()
+      if (this.vm.challengeError) {
+        Text(this.vm.challengeError).fontSize(12).fontColor('#99516B').width('100%').accessibilityText(this.vm.challengeError)
+          .onClick(() => { this.vm.challengeError = ''; })
+      }
       this.composeTools()
 
       if (this.imageDraft || this.voice.recording || this.voice.draft) { this.preview() }

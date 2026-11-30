@@ -114,7 +114,6 @@ export class ChatStore {
   private ownWritingTimer: number = -1;
   ownText: string = '';
   ownSent: boolean = false;
-  sentSerial: number = 0;
   outgoingPreview: OutgoingSentence | null = null;
   queuedCount: number = 0;
   editingSentence: boolean = false;
@@ -917,7 +916,7 @@ export class ChatStore {
     next.revision = Math.max(next.revision,draft.revision); next.shareDraft = draft.shareDraft; next.initialized = true; next.sent = false; next.awaitingInput = !next.text && !next.media.length && !next.stickerId;
     next.selection = textSelection(next.text,{start:next.text.length,end:next.text.length,direction:'forward',focused:draft.selection.focused});
     this.drafts.set(conversation.id,next);
-    this.ownWriting = false; this.error = ''; ++this.sentSerial; this.renderOwn(); this.draftPublisher.request(true);
+    this.ownWriting = false; this.error = ''; this.renderOwn(); this.draftPublisher.request(true);
     await this.pumpSentences(conversation.id);
   }
 
@@ -976,6 +975,11 @@ export class ChatStore {
     if (item) { item.state = 'failed'; }
     parked.revision = Math.max(parked.revision,current.revision); parked.shareDraft = current.shareDraft;
     this.parkedDrafts.delete(id); this.drafts.set(id,parked); this.renderOwn(); this.draftPublisher.request(true);
+  }
+
+  get sentenceNeedsAttention(): boolean {
+    const state = this.outgoingPreview?.state;
+    return state === 'failed' || state === 'unconfirmed' || state === 'editing';
   }
 
   sentenceStatus(): string {
@@ -1248,6 +1252,10 @@ export class ChatStore {
 
   get challengeReminderVisible(): boolean { return !!this.peerChallengeVisit && !this.challengeOpen; }
 
+  get challengeEntryEnabled(): boolean {
+    return this.connected && !this.challengeBusy && (this.bothPresent || !!this.challengeGame || !!this.peerChallengeVisit);
+  }
+
   private setPeerChallengeVisit(value: string): void {
     const visit = this.foreground && this.connected && this.page === 'live' && this.current?.status === 'active' ? value : '';
     if (visit === this.peerChallengeVisit) { return; }
@@ -1376,8 +1384,14 @@ export class ChatStore {
       return true;
     } catch (error) {
       if (this.validChallenge(id,token,epoch)) {
-        this.challengeError = (error as Error).message || '扩写暂时无法继续';
-        if (!this.challengeOpen) { this.notice = this.challengeError; }
+        if (action === 'start' && error instanceof ApiFailure && error.code === 'CHALLENGE_EXISTS') {
+          await this.refreshChallenge();
+          if (!this.validChallenge(id,token,epoch)) { return false; }
+          if (this.challengeGame) { if (open) { this.setChallengeMode(true); } return true; }
+        }
+        this.challengeError = error instanceof ApiFailure && error.status === 404 && error.code === 'NOT_FOUND'
+          ? '当前服务版本不支持一起扩写，请更新服务后重试。'
+          : (error as Error).message || '扩写暂时无法继续';
         this.refreshChallenge();
       }
       return false;

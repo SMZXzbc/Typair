@@ -53,6 +53,16 @@ test('native private-room challenge retries a failed initial load and plays on b
   await a.refreshChallenge();
   assert.equal(first.faults.dropPath, '');
   assert.equal(a.challengeReady, false);
+  assert.equal(a.challengeEntryEnabled, true);
+  const { ApiFailure } = first.loadSource('network/ApiClient');
+  const request = a.api.request.bind(a.api);
+  a.api.request = (path, method, ...args) => path.endsWith('/sentence-challenge') && method === 'POST'
+    ? Promise.reject(new ApiFailure('接口不存在', 404, 'NOT_FOUND'))
+    : request(path, method, ...args);
+  try {
+    assert.equal(await a.playChallenge('start', 0, '', true), false);
+    assert.match(a.challengeError, /当前服务版本不支持一起扩写/);
+  } finally { a.api.request = request; }
   await a.reportPresence();
   await until(() => a.challengeReady, 'presence did not retry the initial challenge load');
 
