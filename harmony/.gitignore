@@ -3,6 +3,7 @@ oh_modules/
 build/
 entry/build/
 .idea/
+/.sign/
 *.p12
 *.p7b
 *.cer
