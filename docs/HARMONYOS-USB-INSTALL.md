@@ -13,5 +13,6 @@
 ## 安装遇到问题
 
 - **DevEco 看不到手机**。检查 USB 线是否支持传输数据，手机是否已解锁，并确认已允许 USB 调试。
+- **自动签名后仍提示 `no signature file`**。如果本地 `harmony/build-profile.json5` 由旧版脚本生成，请打开该文件，在 `app.products` 中找到 `"name": "default"` 对应的对象，在其中补上 `"signingConfig": "default"`，保存后重新同步并运行。准备脚本会保留已有的本地构建配置，避免覆盖现有签名设置。
 - **提示签名或包名冲突**。如果手机已有不同签名的 Typair，可在本地 `harmony/AppScope/app.json5` 中把 `bundleName` 改为自己的唯一包名，再为新包名生成自动签名。两个版本可以分别安装。
 - **想用自己的聊天服务器**。安装 Node.js 24，在源码根目录运行 `node .\scripts\prepare-harmony-usb.mjs https://你的域名`，再用 DevEco 重新编译安装。
